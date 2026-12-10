@@ -3,6 +3,8 @@
 An interactive 3D web app for teaching the principle of **synthetic aperture radar (SAR)**.
 Everything lives in a single `index.html` — no build step.
 
+### ▶ [Launch the app](https://shanem73.github.io/SAR-principle/)
+
 ## Lessons
 
 1. **The satellite** — a see-through 3D model of a SAR satellite with 23 clickable components
@@ -33,8 +35,7 @@ python3 -m http.server 8000
 # then open http://localhost:8000
 ```
 
-To publish it, enable **GitHub Pages** for this repository (Settings → Pages → deploy from the
-`main` branch, root folder).
+The live version is served by GitHub Pages from the `main` branch: <https://shanem73.github.io/SAR-principle/>
 
 ## Libraries (loaded from CDN)
 
