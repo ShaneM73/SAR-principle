@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAR, taken apart</title>
+<meta name="claude:search" content="An interactive 3D course on synthetic aperture radar (SAR). Rotate, X-ray and explode a radar satellite to find every component, follow the pulse through the signal chain, then work through imaging geometry, chirp pulse compression, the synthetic aperture, Doppler phase history and a live range-Doppler focusing simulation. Equations are typeset in LaTeX with every symbol explained. Dark space-themed viewports beside lesson text, like an interactive textbook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+/* VOICE: a patient lab instructor — precise, calm, nothing decorative.
+   IDEA: an engineering cutaway poster of a radar satellite that you can actually take apart.
+   PICTURE: large dark "space" viewports carrying the 3D model and live plots; lesson text beside.
+   COLOUR and TYPE: oxford blue band, white/ink panels, magenta for transmit, cyan for receive; Red Hat Display + Text.
+   LAYOUT: tab row of seven lessons; each lesson = sticky viewport (left) + text, equations, symbols (right). */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5fa,#070f26);--ink:light-dark(#0b1530,#e7ecf8);--panel:light-dark(#ffffff,#0d1a3a);--line:light-dark(#d5dbea,#23325e);--mute:light-dark(#4a5577,#9ba7c8);--ox:#0b1f4b;--mag:#e0115f;--magl:light-dark(#c40d52,#ff4d8d);--cy:light-dark(#0a7fb8,#3cc8ff);--space:#050b1d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(26px,3vw,36px);margin-bottom:10px}h3{font-size:20px;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+button,select,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--ox);color:#fff;padding:22px max(4vw,16px) 0}
+.top h1{font-size:clamp(30px,4.4vw,50px)}
+.top p{color:#c9d3ee;margin:8px 0 14px;max-width:80ch}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;position:sticky;top:0;z-index:20;background:var(--ox);padding:0 max(4vw,16px)}
+.tabs a{flex:none;color:#c9d3ee;text-decoration:none;padding:12px 14px;border-bottom:3px solid transparent;font-weight:500;min-height:44px}
+.tabs a:hover{color:#fff}.tabs a.on{color:#fff;border-color:var(--mag)}
+.tabs a:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+</style>
+<header class="top">
+  <h1>Synthetic aperture radar, taken apart</h1>
+  <p>Open the satellite, find every part, then follow a radar pulse from the chirp generator to a focused image. Drag to rotate, scroll or pinch to zoom, click anything.</p>
+</header>
+<nav class="tabs" aria-label="Lessons">
+  <a href="#satellite">1 · The satellite</a><a href="#geometry">2 · Imaging geometry</a><a href="#range">3 · Range &amp; chirp</a><a href="#aperture">4 · Synthetic aperture</a><a href="#doppler">5 · Doppler &amp; phase</a><a href="#imaging">6 · Image formation</a><a href="#symbols">Symbols</a>
+</nav>
+
+<style>
+main{padding:20px max(3vw,14px) 60px;max-width:1600px;margin:0 auto}
+.lesson{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start}
+.viz{position:relative;background:var(--space);border-radius:14px;overflow:hidden;height:calc(100vh - 92px);min-height:480px;color:#e7ecf8}
+.viz.sticky{position:sticky;top:62px}
+.viz>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.txt{padding-bottom:40px}
+.eq{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 14px;margin:10px 0;overflow-x:auto;overflow-y:hidden}
+.sym{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0 16px}
+.sym td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.sym td:first-child{width:5.5em;white-space:nowrap}
+.sym td:last-child{color:var(--mute)}
+.ctl{display:grid;grid-template-columns:9.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;margin:6px 0}
+.ctl label{font-weight:500;font-size:15px}
+.ctl output{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;font-size:15px}
+input[type=range]{width:100%;accent-color:var(--mag);height:32px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{min-height:40px;padding:6px 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--mag)}.btn.on{background:var(--mag);color:#fff;border-color:var(--mag)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.chk{display:inline-flex;gap:6px;align-items:center;min-height:40px;margin-right:12px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--mag)}
+select{min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:4px 8px;font-size:16px}
+.read{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+.read td{padding:5px 6px;border-top:1px solid var(--line)}.read td:last-child{text-align:right;white-space:nowrap;font-weight:700}
+.note{font-size:14px;color:var(--mute)}
+.lab{position:absolute;left:0;top:0;font-size:12.5px;line-height:1.2;color:#e7ecf8;background:rgba(5,11,29,.78);border:1px solid rgba(255,255,255,.14);padding:3px 7px;border-radius:6px;white-space:nowrap;pointer-events:auto;cursor:pointer;will-change:transform}
+.lab.sel{background:var(--mag);border-color:var(--mag)}
+.lab.dim{pointer-events:none;cursor:default}
+.hud{position:absolute;left:12px;top:12px;right:12px;font-size:14px;pointer-events:none}
+.hud span{display:inline-block;background:rgba(5,11,29,.82);padding:6px 10px;border-radius:8px;border-left:3px solid var(--mag)}
+.hint{position:absolute;right:12px;bottom:10px;font-size:12.5px;color:#8f9bc0;pointer-events:none}
+@media(max-width:1000px){.lesson{grid-template-columns:minmax(0,1fr)}.viz,.viz.sticky{position:relative;top:0;height:62vh;min-height:380px}}
+@media(max-width:600px){.ctl{grid-template-columns:minmax(0,1fr) 5.5em}.ctl input{grid-column:1/-1;order:3}}
+</style>
+<main>
+
+<!-- ===================== 1 SATELLITE ===================== -->
+<style>
+.info{position:absolute;left:12px;bottom:12px;width:min(380px,calc(100% - 24px));background:rgba(8,16,40,.92);border:1px solid #26366a;border-radius:12px;padding:12px 14px;font-size:14.5px;line-height:1.45;max-height:52%;overflow:auto}
+.info h4{margin:0 0 2px;font:700 17px "Red Hat Display",sans-serif}
+.info .g{color:#ff6fa3;font-size:12.5px;margin-bottom:6px}
+.info .f{color:#9fd8ff;margin-top:6px}
+.info .x{position:absolute;right:6px;top:4px;background:none;border:0;color:#9ba7c8;font-size:22px;cursor:pointer;width:36px;height:36px}
+.clist h4{margin:14px 0 6px;font-size:13px;color:var(--mute);font-weight:500}
+.clist .row{gap:6px}.clist .btn{min-height:36px;padding:4px 10px;font-size:14px}
+.chain{padding-left:22px}.chain li{margin:3px 0}
+.tx{color:var(--magl);font-weight:700}.rxc{color:var(--cy);font-weight:700}
+</style>
+<section id="satellite"><div class="lesson">
+  <div class="viz sticky" id="v-sat">
+    <div class="hud" id="flowcap"></div>
+    <div class="info" id="info" hidden></div>
+    <div class="hint">Drag · zoom · click a part</div>
+  </div>
+  <div class="txt">
+    <h2>The satellite, part by part</h2>
+    <p>A SAR satellite is a side-looking radar on a moving platform. It sends thousands of pulses a second, records the amplitude <em>and phase</em> of every echo, and lets a computer combine them so that a ~10 m antenna behaves like one several kilometres long.</p>
+    <div class="box">
+      <div class="ctl"><label for="xray">X-ray</label><input id="xray" type="range" min="0" max="1" step="0.01" value="0"><output id="xrayo">0%</output></div>
+      <div class="ctl"><label for="expl">Exploded view</label><input id="expl" type="range" min="0" max="1" step="0.01" value="0"><output id="explo">0%</output></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="labs">Labels</label>
+        <label class="chk"><input type="checkbox" id="beam" checked>Radar beam</label>
+        <label class="chk"><input type="checkbox" id="flow">Animate signal path</label>
+        <button class="btn" id="reset">Reset view</button>
+        <button class="btn" id="seeall">Open it up</button>
+      </div>
+    </div>
+    <div class="clist" id="clist"></div>
+    <p class="note">Typical figures are generic, roughly those of a C-band Earth-observation mission. Model proportions are simplified.</p>
+
+    <h3>The signal path</h3>
+    <ol class="chain">
+      <li><span class="tx">Transmit:</span> waveform generator → STALO up-conversion → RF network → T/R module power amplifiers → radiating elements.</li>
+      <li>The pulse travels about 850 km to the ground; every scatterer sends back a weak echo.</li>
+      <li><span class="rxc">Receive:</span> elements → T/R module low-noise amplifiers → RF network (combine) → receiver &amp; ADC → solid-state recorder → X-band downlink.</li>
+    </ol>
+    <p>Tick <em>Animate signal path</em> to watch a pulse make this trip; each part lights up as the pulse reaches it.</p>
+
+    <h3>How weak is the echo? The radar equation</h3>
+    <div class="eq">$$P_r=\frac{P_t\,G^{2}\,\lambda^{2}\,\sigma}{(4\pi)^{3}\,R^{4}},\qquad G=\frac{4\pi A_e}{\lambda^{2}}$$</div>
+    <table class="sym">
+      <tr><td>\(P_r\)</td><td>Echo power received from one scatterer</td><td>W</td></tr>
+      <tr><td>\(P_t\)</td><td>Peak transmitted power, the sum of all T/R module amplifiers</td><td>≈ 4 kW</td></tr>
+      <tr><td>\(G\)</td><td>Antenna gain: how strongly the antenna concentrates power in its beam (used twice: transmit and receive)</td><td>≈ 45 dB</td></tr>
+      <tr><td>\(A_e\)</td><td>Effective antenna area \(\approx L_a W_a\) times efficiency</td><td>m²</td></tr>
+      <tr><td>\(\lambda\)</td><td>Radar wavelength \(=c/f_0\)</td><td>5.55 cm (C-band)</td></tr>
+      <tr><td>\(\sigma\)</td><td>Radar cross-section: how strongly the target reflects back towards the radar</td><td>m²</td></tr>
+      <tr><td>\(R\)</td><td>Slant range, satellite to target</td><td>≈ 850 km</td></tr>
+    </table>
+    <p>The \(R^4\) term (spreading on the way out <em>and</em> back) makes the echo extraordinarily weak. SAR recovers it by collecting energy over a long chirp (lesson 3) and over many pulses (lessons 4–6).</p>
+  </div>
+</div></section>
+
+<!-- ===================== 2 GEOMETRY ===================== -->
+<style>
+.fig2{position:relative;height:300px;background:var(--space);border-radius:12px;overflow:hidden}
+.fig2 canvas{position:absolute;inset:0;width:100%;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin:6px 0}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+</style>
+<section id="geometry" hidden><div class="lesson">
+  <div class="viz sticky" id="v-geo"><div class="hint">Not to scale · azimuth footprint drawn 10× wider</div></div>
+  <div class="txt">
+    <h2>Side-looking geometry</h2>
+    <p>The radar looks sideways, not straight down. Looking straight down, two points at equal distances left and right of the track would return echoes at the same time and could not be told apart. Looking to one side, distance maps one-to-one onto ground position.</p>
+    <div class="box">
+      <div class="ctl"><label for="gH">Altitude \(H\)</label><input id="gH" type="range" min="400" max="1000" step="5" value="700"><output id="gHo"></output></div>
+      <div class="ctl"><label for="gT">Look angle \(\theta_l\)</label><input id="gT" type="range" min="15" max="50" step="0.5" value="30"><output id="gTo"></output></div>
+      <div class="ctl"><label for="gW">Antenna height \(W_a\)</label><input id="gW" type="range" min="0.5" max="3" step="0.05" value="1.4"><output id="gWo"></output></div>
+      <div class="ctl"><label for="gL">Antenna length \(L_a\)</label><input id="gL" type="range" min="4" max="15" step="0.1" value="12"><output id="gLo"></output></div>
+      <div class="ctl"><label for="gB">Bandwidth \(B\)</label><input id="gB" type="range" min="10" max="600" step="5" value="60"><output id="gBo"></output></div>
+      <div class="ctl"><label for="gBand">Band</label><select id="gBand" style="grid-column:2/4"><option value="0.031">X-band, λ = 3.1 cm</option><option value="0.0555" selected>C-band, λ = 5.55 cm</option><option value="0.236">L-band, λ = 23.6 cm</option></select></div>
+      <table class="read" id="gRead"></table>
+    </div>
+    <div class="eq">$$R_0=\frac{H}{\cos\theta_l}\ \ (\text{flat Earth}),\qquad \sin\theta_i=\frac{R_E+H}{R_E}\,\sin\theta_l$$</div>
+    <div class="eq">$$\theta_{el}\approx\frac{\lambda}{W_a},\qquad W_g\approx\frac{\lambda\,R_0}{W_a\cos\theta_i},\qquad \delta_{r,g}=\frac{\delta_r}{\sin\theta_i}=\frac{c}{2B\sin\theta_i}$$</div>
+    <table class="sym">
+      <tr><td>\(H\)</td><td>Satellite altitude above the ground</td><td>500–800 km</td></tr>
+      <tr><td>\(\theta_l\)</td><td>Look angle, measured at the satellite from straight down (nadir) to the beam</td><td>20–45°</td></tr>
+      <tr><td>\(\theta_i\)</td><td>Incidence angle, measured at the ground from the local vertical to the ray; larger than \(\theta_l\) because Earth curves away</td><td>20–50°</td></tr>
+      <tr><td>\(R_E\)</td><td>Earth radius</td><td>6371 km</td></tr>
+      <tr><td>\(R_0\)</td><td>Slant range at the beam centre (closest approach)</td><td>km</td></tr>
+      <tr><td>\(\theta_{el}\)</td><td>Elevation beamwidth, set by the antenna height</td><td>rad</td></tr>
+      <tr><td>\(W_a\)</td><td>Antenna height (elevation dimension)</td><td>m</td></tr>
+      <tr><td>\(W_g\)</td><td>Swath width on the ground</td><td>km</td></tr>
+      <tr><td>\(\delta_r,\ \delta_{r,g}\)</td><td>Range resolution in slant range and projected onto the ground</td><td>m</td></tr>
+      <tr><td>\(B,\ c\)</td><td>Pulse bandwidth; speed of light \(3\times10^8\) m/s</td><td></td></tr>
+    </table>
+    <p>Range resolution on the ground is worse than in slant range by \(1/\sin\theta_i\): at steep incidence a small step in slant range covers a long stretch of ground. That is why SAR never looks straight down.</p>
+
+    <h3>Terrain distortions: foreshortening, layover, shadow</h3>
+    <p>A radar image is sorted by <em>distance</em>, not by ground position. Slopes facing the radar are squeezed; if a slope is steeper than the incidence angle, its top is closer to the radar than its foot and appears in front of it (layover). Slopes facing away and steeper than \(90^\circ-\theta_i\) get no illumination (shadow).</p>
+    <div class="fig2"><canvas id="cDist"></canvas></div>
+    <div class="leg"><span><i style="background:#8fa3c8"></i>Normal</span><span><i style="background:#3cc8ff"></i>Foreshortening</span><span><i style="background:#ff4d8d"></i>Layover</span><span><i style="background:#555"></i>Shadow</span></div>
+    <div class="box">
+      <div class="ctl"><label for="dI">Incidence \(\theta_i\)</label><input id="dI" type="range" min="10" max="70" step="1" value="35"><output id="dIo"></output></div>
+      <div class="ctl"><label for="dH">Mountain height</label><input id="dH" type="range" min="0" max="40" step="1" value="24"><output id="dHo"></output></div>
+    </div>
+    <table class="sym">
+      <tr><td>Foreshortening</td><td>Slope angle \(0\lt\alpha\lt\theta_i\) towards radar: slope compressed, looks bright</td><td></td></tr>
+      <tr><td>Layover</td><td>\(\alpha\gt\theta_i\): peak echo arrives before foot echo; order reversed and mixed with the ground in front</td><td></td></tr>
+      <tr><td>Shadow</td><td>Back slope steeper than \(90^\circ-\theta_i\): no echo at all</td><td></td></tr>
+    </table>
+    <p class="note">Bottom strip of the figure: what the image line looks like, sorted by slant range. Overlapping colours mean echoes from different places land in the same pixel.</p>
+  </div>
+</div></section>
+
+<!-- ===================== 3 RANGE ===================== -->
+<style>
+.stack2{display:grid;grid-template-rows:1fr 1fr;gap:0;height:100%}
+.stack2>div{position:relative;border-bottom:1px solid #1b2a52}
+.stack2 canvas{position:absolute;inset:0;width:100%;height:100%}
+.ptitle{position:absolute;left:12px;top:8px;font-size:13.5px;color:#c9d3ee;z-index:2;pointer-events:none}
+.ok{color:#4fe0a0;font-weight:700}.bad{color:#ff4d8d;font-weight:700}
+</style>
+<section id="range" hidden><div class="lesson">
+  <div class="viz sticky" id="v-rng"><div class="stack2">
+    <div><span class="ptitle" id="rngT">Pulse and echoes in space</span><canvas id="cRng"></canvas></div>
+    <div><span class="ptitle" id="chT">Chirp and its compressed output</span><canvas id="cChirp"></canvas></div>
+  </div></div>
+  <div class="txt">
+    <h2>Range: timing echoes</h2>
+    <p>The radar measures distance by timing. An echo arriving \(t\) seconds after transmission came from a range \(R\); the factor 2 is because the pulse goes out and back.</p>
+    <div class="eq">$$R=\frac{c\,t}{2},\qquad \delta_r=\frac{c\,\tau}{2}$$</div>
+    <p>Two targets are separable only if their echoes do not overlap in time. With a plain pulse of length \(\tau\), that needs a separation of at least \(c\tau/2\). Watch the top plot: the transmitted pulse (magenta) hits target A and target B, and their echoes (cyan, violet) travel back.</p>
+    <div class="box">
+      <div class="ctl"><label for="rTau">Pulse length \(\tau\)</label><input id="rTau" type="range" min="0.1" max="4" step="0.05" value="1"><output id="rTauo"></output></div>
+      <div class="ctl"><label for="rDR">Separation \(\Delta R\)</label><input id="rDR" type="range" min="10" max="600" step="5" value="200"><output id="rDRo"></output></div>
+      <p id="rVerdict" style="margin:6px 0 0"></p>
+    </div>
+    <p>The dilemma: a short pulse gives fine resolution but carries little energy, and the echo is already extremely weak. The solution is the <strong>chirp</strong>.</p>
+
+    <h3>Chirp and pulse compression</h3>
+    <div class="eq">$$s(t)=\operatorname{rect}\!\left(\frac{t}{\tau}\right)\exp\!\left(j\pi K t^{2}\right),\qquad f_i(t)=\frac{1}{2\pi}\frac{d}{dt}\left(\pi K t^{2}\right)=K\,t,\qquad B=K\tau$$</div>
+    <p>The frequency sweeps linearly through bandwidth \(B\) during the long pulse. On receive, the echo is passed through a <em>matched filter</em>: a time-reversed, conjugated copy of the chirp. Every frequency in the echo lines up in phase at one instant, and the energy of the long pulse collapses into a sharp peak.</p>
+    <div class="eq">$$h(t)=s^{*}(-t),\qquad y(t)=\int s(u)\,h(t-u)\,du,\qquad |y(t)|\approx\tau\,\big|\operatorname{sinc}(B\,t)\big|$$</div>
+    <div class="eq">$$\delta_r=\frac{c}{2B}\ \ (\times\,0.886\text{ at }-3\,\text{dB}),\qquad \text{compression ratio}=\tau B$$</div>
+    <div class="box">
+      <div class="ctl"><label for="cTau">Chirp length \(\tau\)</label><input id="cTau" type="range" min="1" max="20" step="0.5" value="8"><output id="cTauo"></output></div>
+      <div class="ctl"><label for="cB">Bandwidth \(B\)</label><input id="cB" type="range" min="1" max="25" step="0.5" value="10"><output id="cBo"></output></div>
+      <table class="read" id="cRead"></table>
+      <p class="note" style="margin-top:6px">Slider values are kept small so the oscillations stay visible; real chirps have \(B\) of 50–600 MHz and \(\tau B\) in the thousands.</p>
+    </div>
+    <table class="sym">
+      <tr><td>\(t\)</td><td>Fast time: time within one pulse repetition, i.e. echo delay</td><td>µs</td></tr>
+      <tr><td>\(c\)</td><td>Speed of light</td><td>3·10⁸ m/s</td></tr>
+      <tr><td>\(\tau\)</td><td>Pulse (chirp) duration</td><td>10–60 µs</td></tr>
+      <tr><td>\(K\)</td><td>Chirp rate: how fast the frequency sweeps</td><td>Hz/s</td></tr>
+      <tr><td>\(f_i\)</td><td>Instantaneous frequency of the chirp</td><td>Hz</td></tr>
+      <tr><td>\(B\)</td><td>Bandwidth swept by the chirp</td><td>MHz</td></tr>
+      <tr><td>\(\operatorname{rect}(x)\)</td><td>1 for \(|x|\le\tfrac12\), else 0: switches the pulse on for \(\tau\)</td><td></td></tr>
+      <tr><td>\(\operatorname{sinc}(x)\)</td><td>\(\sin(\pi x)/(\pi x)\): the shape of the compressed pulse</td><td></td></tr>
+      <tr><td>\(h,\ y\)</td><td>Matched-filter impulse response; filter output</td><td></td></tr>
+      <tr><td>\(^{*}\)</td><td>Complex conjugate</td><td></td></tr>
+    </table>
+  </div>
+</div></section>
+
+<!-- ===================== 4 APERTURE ===================== -->
+<style>
+.mini{position:absolute;left:10px;right:10px;bottom:10px;height:30%;min-height:130px;background:rgba(5,11,29,.86);border:1px solid #23325e;border-radius:10px}
+.mini canvas{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<section id="aperture" hidden><div class="lesson">
+  <div class="viz sticky" id="v-ap">
+    <div class="hud"><span id="apcap">Satellite approaching the target</span></div>
+    <div class="mini"><canvas id="cAz"></canvas></div>
+  </div>
+  <div class="txt">
+    <h2>Building a giant antenna from motion</h2>
+    <p>Along the flight direction (azimuth), a real antenna of length \(L_a\) has a beam about \(\lambda/L_a\) wide. At 850 km that footprint is kilometres wide, so a real-aperture radar cannot tell apart two targets closer than that.</p>
+    <div class="eq">$$\theta_a\approx\frac{\lambda}{L_a},\qquad \delta_{a,\text{real}}\approx R_0\,\theta_a=\frac{\lambda R_0}{L_a}$$</div>
+    <p>But a point target stays inside the beam while the satellite flies a distance \(L_{sa}\). Every pulse in that stretch records the target with a slightly different phase. Combining those pulses coherently synthesises an antenna of length \(L_{sa}\).</p>
+    <div class="eq">$$L_{sa}=R_0\,\theta_a=\frac{\lambda R_0}{L_a},\qquad \delta_a=\frac{\lambda R_0}{2L_{sa}}=\frac{L_a}{2}$$</div>
+    <p>The factor 2 appears because path changes count twice (out and back), so the synthetic array is twice as sharp as a real one of the same length. The surprise: resolution is <strong>independent of range and wavelength</strong>, and a <em>smaller</em> antenna gives <em>finer</em> resolution, because its wider beam watches each target for longer.</p>
+    <div class="box">
+      <div class="ctl"><label for="aL">Antenna length \(L_a\)</label><input id="aL" type="range" min="2" max="15" step="0.1" value="10"><output id="aLo"></output></div>
+      <div class="ctl"><label for="aR">Range \(R_0\)</label><input id="aR" type="range" min="400" max="1200" step="10" value="850"><output id="aRo"></output></div>
+      <div class="ctl"><label for="aBand">Band</label><select id="aBand" style="grid-column:2/4"><option value="0.031">X-band, λ = 3.1 cm</option><option value="0.0555" selected>C-band, λ = 5.55 cm</option><option value="0.236">L-band, λ = 23.6 cm</option></select></div>
+      <div class="ctl"><label for="aS">Animation speed</label><input id="aS" type="range" min="0.2" max="3" step="0.1" value="1"><output id="aSo"></output></div>
+      <label class="chk"><input type="checkbox" id="a2">Add a second target close by</label>
+      <table class="read" id="aRead"></table>
+    </div>
+    <p>In the 3D view, glowing dots mark the positions where the target was illuminated: they <em>are</em> the synthetic aperture. Their colour shows the echo phase (magenta for +1, cyan for −1). The lower plot traces that phase history. With a second target, its phase history is the same pattern shifted in time; that difference is what lets the processor separate the two.</p>
+    <table class="sym">
+      <tr><td>\(L_a\)</td><td>Physical antenna length along track</td><td>m</td></tr>
+      <tr><td>\(\theta_a\)</td><td>Real azimuth beamwidth</td><td>rad</td></tr>
+      <tr><td>\(R_0\)</td><td>Slant range at closest approach</td><td>km</td></tr>
+      <tr><td>\(L_{sa}\)</td><td>Synthetic aperture length: flight distance during which a target is in the beam</td><td>km</td></tr>
+      <tr><td>\(\delta_{a,\text{real}}\)</td><td>Azimuth resolution of the real antenna alone</td><td>km</td></tr>
+      <tr><td>\(\delta_a\)</td><td>Azimuth resolution after SAR processing</td><td>m</td></tr>
+    </table>
+    <p class="note">The 3D view exaggerates the beamwidth and the wavelength so the effect is visible; the numbers in the table are real.</p>
+  </div>
+</div></section>
+
+<!-- ===================== 5 DOPPLER ===================== -->
+<style>
+.stack3{display:grid;grid-template-rows:repeat(3,1fr);height:100%}
+.stack3>div{position:relative;border-bottom:1px solid #1b2a52}
+.stack3 canvas{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<section id="doppler" hidden><div class="lesson">
+  <div class="viz sticky" id="v-dop"><div class="stack3">
+    <div><span class="ptitle">Range history \(R(\eta)-R_0\)</span><canvas id="cD1"></canvas></div>
+    <div><span class="ptitle">Azimuth signal \(\mathrm{Re}\{e^{j\phi(\eta)}\}\) (a chirp)</span><canvas id="cD2"></canvas></div>
+    <div><span class="ptitle">Doppler frequency \(f_D(\eta)\)</span><canvas id="cD3"></canvas></div>
+  </div></div>
+  <div class="txt">
+    <h2>Phase history and Doppler</h2>
+    <p>Call the time along the flight path <em>slow time</em> \(\eta\), with \(\eta=0\) at closest approach. The distance to a point target follows a hyperbola:</p>
+    <div class="eq">$$R(\eta)=\sqrt{R_0^{2}+v^{2}\eta^{2}}\;\approx\;R_0+\frac{v^{2}\eta^{2}}{2R_0}$$</div>
+    <p>The echo phase counts the two-way path in wavelengths, so even millimetre changes in \(R\) show up:</p>
+    <div class="eq">$$\phi(\eta)=-\frac{4\pi R(\eta)}{\lambda}$$</div>
+    <p>Its rate of change is the Doppler frequency. It sweeps linearly from positive (approaching) to negative (receding): the azimuth signal is itself a chirp, exactly like the range chirp of lesson 3.</p>
+    <div class="eq">$$f_D(\eta)=\frac{1}{2\pi}\frac{d\phi}{d\eta}=-\frac{2}{\lambda}\frac{dR}{d\eta}\approx-\frac{2v^{2}}{\lambda R_0}\,\eta=-K_a\,\eta$$</div>
+    <div class="eq">$$K_a=\frac{2v^{2}}{\lambda R_0},\qquad T_{sa}=\frac{L_{sa}}{v},\qquad B_D=K_a T_{sa}=\frac{2v}{L_a},\qquad \delta_a=\frac{v}{B_D}=\frac{L_a}{2}$$</div>
+    <p>So azimuth compression is a second matched filter, applied along slow time. Same maths, same \(\operatorname{sinc}\) result: lesson 4's \(L_a/2\) falls straight out.</p>
+    <div class="box">
+      <div class="ctl"><label for="dV">Speed \(v\)</label><input id="dV" type="range" min="6500" max="7800" step="10" value="7600"><output id="dVo"></output></div>
+      <div class="ctl"><label for="dR">Range \(R_0\)</label><input id="dR" type="range" min="400" max="1200" step="10" value="850"><output id="dRo"></output></div>
+      <div class="ctl"><label for="dL">Antenna \(L_a\)</label><input id="dL" type="range" min="2" max="15" step="0.1" value="10"><output id="dLo"></output></div>
+      <div class="ctl"><label for="dZ">Zoom (middle plot)</label><input id="dZ" type="range" min="2" max="100" step="1" value="25"><output id="dZo"></output></div>
+      <div class="ctl"><label for="dBand">Band</label><select id="dBand" style="grid-column:2/4"><option value="0.031">X-band, λ = 3.1 cm</option><option value="0.0555" selected>C-band, λ = 5.55 cm</option><option value="0.236">L-band, λ = 23.6 cm</option></select></div>
+      <table class="read" id="dRead"></table>
+    </div>
+    <h3>Two consequences</h3>
+    <p><strong>PRF window.</strong> Pulses sample the azimuth chirp, so the pulse repetition frequency must exceed the Doppler bandwidth; but each echo from the whole swath must arrive before the next pulse goes out:</p>
+    <div class="eq">$$B_D\ \lt\ \text{PRF}\ \lt\ \frac{c}{2\,\Delta R_{sw}}$$</div>
+    <p><strong>Range cell migration.</strong> During the aperture the target’s range changes by</p>
+    <div class="eq">$$\Delta R_{\max}=R\!\left(\tfrac{T_{sa}}{2}\right)-R_0\approx\frac{L_{sa}^{2}}{8R_0}$$</div>
+    <p>If that exceeds a range cell, the echo trace curves across range bins and must be straightened before azimuth compression (lesson 6).</p>
+    <table class="sym">
+      <tr><td>\(\eta\)</td><td>Slow time: time along the flight path, one sample per pulse</td><td>s</td></tr>
+      <tr><td>\(v\)</td><td>Effective platform velocity</td><td>≈ 7.6 km/s</td></tr>
+      <tr><td>\(R(\eta)\)</td><td>Instantaneous slant range to the target</td><td>m</td></tr>
+      <tr><td>\(\phi(\eta)\)</td><td>Two-way echo phase</td><td>rad</td></tr>
+      <tr><td>\(f_D\)</td><td>Doppler frequency of the echo</td><td>Hz</td></tr>
+      <tr><td>\(K_a\)</td><td>Azimuth FM rate: slope of the Doppler sweep</td><td>Hz/s</td></tr>
+      <tr><td>\(T_{sa}\)</td><td>Synthetic aperture (integration) time</td><td>s</td></tr>
+      <tr><td>\(B_D\)</td><td>Doppler bandwidth</td><td>Hz</td></tr>
+      <tr><td>PRF</td><td>Pulse repetition frequency</td><td>1–3 kHz</td></tr>
+      <tr><td>\(\Delta R_{sw}\)</td><td>Slant-range extent of the swath</td><td>km</td></tr>
+      <tr><td>\(\Delta R_{\max}\)</td><td>Range cell migration across the aperture</td><td>m</td></tr>
+    </table>
+  </div>
+</div></section>
+
+<!-- ===================== 6 IMAGING ===================== -->
+<style>
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin-bottom:20px}
+.map{background:var(--space);border-radius:12px;padding:8px;color:#c9d3ee;font-size:13.5px}
+.map canvas{width:100%;aspect-ratio:1;display:block;border-radius:6px;background:#000}
+.map b{display:block;color:#fff;font-weight:500;margin-bottom:4px}
+#mScene{cursor:crosshair}
+.lesson.img{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+#v-img{height:min(560px,70vh)}
+@media(max-width:1000px){.lesson.img{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="imaging" hidden>
+  <h2>Image formation: the range–Doppler algorithm</h2>
+  <p>A live simulation, 256 × 256 samples. Click the scene to add or remove point targets; every step below is computed with FFTs in your browser.</p>
+  <div class="maps">
+    <div class="map"><b>① Scene (click to edit)</b><canvas id="mScene" width="256" height="256"></canvas>range → · azimuth ↓</div>
+    <div class="map"><b>② Raw echoes (real part)</b><canvas id="mRaw" width="256" height="256"></canvas>Overlapping 2-D chirps</div>
+    <div class="map"><b>③ Range compressed</b><canvas id="mRc" width="256" height="256"></canvas>Curved migration traces</div>
+    <div class="map"><b>④ Range–Doppler domain</b><canvas id="mRd" width="256" height="256"></canvas><span id="rdcap">After RCMC: traces straightened</span></div>
+    <div class="map"><b>⑤ Focused image</b><canvas id="mFoc" width="256" height="256"></canvas>dB, 40 dB range</div>
+  </div>
+  <div class="lesson img">
+    <div class="viz" id="v-img"><div class="hud"><span id="imgcap">Focused image as a 3D surface</span></div><div class="hint">Drag to rotate</div></div>
+    <div class="txt">
+      <div class="box">
+        <div class="row" style="margin-bottom:6px"><button class="btn" data-p="one">One target</button><button class="btn" data-p="three">Three targets</button><button class="btn" data-p="pair">Close pair</button><button class="btn" data-p="grid">Grid</button><button class="btn" data-p="clear">Clear</button></div>
+        <div class="ctl"><label for="iM">Migration (samples)</label><input id="iM" type="range" min="0" max="16" step="0.5" value="8"><output id="iMo"></output></div>
+        <label class="chk"><input type="checkbox" id="iRcmc" checked>Range cell migration correction</label>
+        <label class="chk"><input type="checkbox" id="iWin">Hamming window (lower sidelobes)</label>
+        <div class="row"><label for="i3d">3D surface shows</label><select id="i3d"><option value="foc">⑤ Focused image</option><option value="rc">③ Range compressed</option><option value="rd">④ Range–Doppler</option></select></div>
+      </div>
+      <p>Raw data from a point target:</p>
+      <div class="eq">$$s(t,\eta)=\sigma\,w_a(\eta)\,\operatorname{rect}\!\Big[\tfrac{t-2R(\eta)/c}{\tau}\Big]\,e^{\,j\pi K\,(t-2R(\eta)/c)^{2}}\,e^{-j4\pi R(\eta)/\lambda}$$</div>
+      <p><strong>Step 1, range compression.</strong> Matched-filter every pulse with the chirp (FFT, multiply by the conjugate spectrum, inverse FFT):</p>
+      <div class="eq">$$s_{rc}(t,\eta)\approx\sigma\,w_a(\eta)\,\operatorname{sinc}\!\Big[B\big(t-\tfrac{2R(\eta)}{c}\big)\Big]\,e^{-j4\pi R(\eta)/\lambda}$$</div>
+      <p><strong>Step 2, azimuth FFT.</strong> Each Doppler frequency corresponds to one moment of the aperture (stationary phase), so the curved trace becomes a curve in frequency that is the <em>same for every target at that range</em>:</p>
+      <div class="eq">$$\eta=-\frac{f_\eta}{K_a}\quad\Rightarrow\quad \Delta R(f_\eta)=\frac{\lambda^{2}R_0\,f_\eta^{2}}{8v^{2}}$$</div>
+      <p><strong>Step 3, RCMC.</strong> Shift each Doppler row by \(\Delta R(f_\eta)\) to straighten all traces at once. Untick RCMC to see the smeared result.</p>
+      <p><strong>Step 4, azimuth compression.</strong> Multiply by the azimuth matched filter and inverse FFT:</p>
+      <div class="eq">$$H_{az}(f_\eta)=\exp\!\Big(-j\pi\frac{f_\eta^{2}}{K_a}\Big),\qquad I(t,\eta)=\mathcal{F}^{-1}_{\eta}\big\{S_{rcmc}(t,f_\eta)\,H_{az}(f_\eta)\big\}$$</div>
+      <p>Each target collapses to a 2-D \(\operatorname{sinc}\) about 1.25 samples wide in both directions, set by the normalised bandwidths. The Hamming window trades a slightly wider peak for much lower sidelobes (the cross-shaped spikes).</p>
+      <table class="sym">
+        <tr><td>\(t,\ \eta\)</td><td>Fast time (range) and slow time (azimuth)</td><td></td></tr>
+        <tr><td>\(\sigma\)</td><td>Target reflectivity</td><td></td></tr>
+        <tr><td>\(w_a(\eta)\)</td><td>Two-way azimuth antenna pattern: how bright the target is as the beam passes</td><td></td></tr>
+        <tr><td>\(f_\eta\)</td><td>Azimuth (Doppler) frequency after the azimuth FFT</td><td>Hz</td></tr>
+        <tr><td>\(S_{rcmc}\)</td><td>Range–Doppler data after migration correction</td><td></td></tr>
+        <tr><td>\(H_{az}\)</td><td>Azimuth matched filter</td><td></td></tr>
+        <tr><td>\(\mathcal{F}^{-1}_{\eta}\)</td><td>Inverse Fourier transform along azimuth</td><td></td></tr>
+        <tr><td>\(I(t,\eta)\)</td><td>Focused complex image</td><td></td></tr>
+      </table>
+      <p class="note">Simulation in normalised units: chirp 64 samples, bandwidth 0.8 of the sampling rate, aperture 96 pulses, Doppler bandwidth 0.8 of the PRF.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SYMBOLS ===================== -->
+<style>
+.gl{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.gl th,.gl td{text-align:left;padding:8px 12px;border-top:1px solid var(--line);vertical-align:top}
+.gl th{background:var(--ox);color:#fff;font-weight:500}
+.gl td:first-child{white-space:nowrap;width:7em}
+</style>
+<section id="symbols" hidden>
+  <h2>All symbols</h2>
+  <p>Everything used across the lessons, in one place.</p>
+  <div class="scroll"><table class="gl stack">
+    <thead><tr><th>Symbol</th><th>Meaning</th><th>Typical value / unit</th><th>Lesson</th></tr></thead>
+    <tbody>
+      <tr><td>\(c\)</td><td>Speed of light</td><td>2.998·10⁸ m/s</td><td>3</td></tr>
+      <tr><td>\(f_0,\ \lambda\)</td><td>Carrier frequency and wavelength, \(\lambda=c/f_0\)</td><td>5.405 GHz, 5.55 cm</td><td>1</td></tr>
+      <tr><td>\(P_t,\ P_r\)</td><td>Transmitted peak power, received echo power</td><td>W</td><td>1</td></tr>
+      <tr><td>\(G,\ A_e\)</td><td>Antenna gain, effective area</td><td>dB, m²</td><td>1</td></tr>
+      <tr><td>\(\sigma\)</td><td>Radar cross-section / reflectivity</td><td>m²</td><td>1, 6</td></tr>
+      <tr><td>\(d,\ \theta_s,\ \Delta\phi\)</td><td>Element spacing, beam steering angle, phase step between T/R modules</td><td>m, °, rad</td><td>1</td></tr>
+      <tr><td>\(H\)</td><td>Altitude</td><td>km</td><td>2</td></tr>
+      <tr><td>\(R_E\)</td><td>Earth radius</td><td>6371 km</td><td>2</td></tr>
+      <tr><td>\(\theta_l,\ \theta_i\)</td><td>Look angle (at satellite), incidence angle (at ground)</td><td>°</td><td>2</td></tr>
+      <tr><td>\(\alpha\)</td><td>Terrain slope angle</td><td>°</td><td>2</td></tr>
+      <tr><td>\(L_a,\ W_a\)</td><td>Antenna length (azimuth), height (elevation)</td><td>m</td><td>2, 4</td></tr>
+      <tr><td>\(\theta_a,\ \theta_{el}\)</td><td>Azimuth and elevation beamwidths</td><td>rad</td><td>2, 4</td></tr>
+      <tr><td>\(W_g\)</td><td>Ground swath width</td><td>km</td><td>2</td></tr>
+      <tr><td>\(R,\ R_0\)</td><td>Slant range; at closest approach</td><td>km</td><td>2–6</td></tr>
+      <tr><td>\(t\)</td><td>Fast time (echo delay)</td><td>µs</td><td>3, 6</td></tr>
+      <tr><td>\(\tau\)</td><td>Pulse / chirp duration</td><td>µs</td><td>3</td></tr>
+      <tr><td>\(K,\ B\)</td><td>Range chirp rate, bandwidth \(B=K\tau\)</td><td>Hz/s, MHz</td><td>3</td></tr>
+      <tr><td>\(f_i\)</td><td>Instantaneous frequency</td><td>Hz</td><td>3</td></tr>
+      <tr><td>\(\delta_r,\ \delta_{r,g}\)</td><td>Slant- and ground-range resolution</td><td>m</td><td>2, 3</td></tr>
+      <tr><td>\(h,\ y\)</td><td>Matched filter, filter output</td><td></td><td>3</td></tr>
+      <tr><td>\(\eta\)</td><td>Slow time (along track)</td><td>s</td><td>5, 6</td></tr>
+      <tr><td>\(v\)</td><td>Platform velocity</td><td>7.6 km/s</td><td>5</td></tr>
+      <tr><td>\(L_{sa},\ T_{sa}\)</td><td>Synthetic aperture length and time</td><td>km, s</td><td>4, 5</td></tr>
+      <tr><td>\(\delta_a\)</td><td>Azimuth resolution \(=L_a/2\)</td><td>m</td><td>4, 5</td></tr>
+      <tr><td>\(\phi\)</td><td>Two-way echo phase \(-4\pi R/\lambda\)</td><td>rad</td><td>5</td></tr>
+      <tr><td>\(f_D,\ f_{DC}\)</td><td>Doppler frequency; Doppler centroid (beam-centre Doppler)</td><td>Hz</td><td>1, 5</td></tr>
+      <tr><td>\(K_a,\ B_D\)</td><td>Azimuth FM rate, Doppler bandwidth</td><td>Hz/s, Hz</td><td>5</td></tr>
+      <tr><td>PRF</td><td>Pulse repetition frequency</td><td>Hz</td><td>5</td></tr>
+      <tr><td>\(\Delta R_{\max}\)</td><td>Range cell migration</td><td>m</td><td>5, 6</td></tr>
+      <tr><td>\(f_\eta,\ H_{az}\)</td><td>Azimuth frequency, azimuth matched filter</td><td>Hz</td><td>6</td></tr>
+      <tr><td>\(w_a\)</td><td>Azimuth antenna weighting</td><td></td><td>6</td></tr>
+      <tr><td>\(\operatorname{rect},\ \operatorname{sinc}\)</td><td>Rectangle function; \(\sin(\pi x)/(\pi x)\)</td><td></td><td>3, 6</td></tr>
+    </tbody>
+  </table></div>
+</section>
+</main>
+
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const C0=2.998e8;
+const MAG=0xff2d78, CYN=0x3cc8ff, VIO=0xb18cff;
+function tex(s){try{return katex.renderToString(s,{throwOnError:false})}catch(e){return s}}
+try{renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})}catch(e){}
+
+/* ---------- shared 3D view helper ---------- */
+const views={};
+function makeView(el,bg=0x050b1d){
+  const r=new THREE.WebGLRenderer({antialias:true});
+  r.setPixelRatio(Math.min(devicePixelRatio,2));r.setClearColor(bg);
+  r.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none';
+  el.prepend(r.domElement);
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(42,1,0.1,4000);
+  const ctl=new THREE.OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.dampingFactor=0.08;
+  const v={el,r,scene,cam,ctl,labels:[],tick:null};
+  const fit=()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();};
+  v.ro=new ResizeObserver(fit);v.ro.observe(el);fit();
+  return v;
+}
+function lights(s,k=1){s.add(new THREE.HemisphereLight(0xc8d8ff,0x202033,0.75*k));const d=new THREE.DirectionalLight(0xffffff,1.05*k);d.position.set(8,14,7);s.add(d);s.add(new THREE.AmbientLight(0xffffff,0.22*k));}
+function label(v,html,pos,cls=''){const d=document.createElement('div');d.className='lab '+cls;d.innerHTML=html;v.el.appendChild(d);const L={el:d,pos,show:()=>true};v.labels.push(L);return L;}
+const _p=V3();
+function placeLabels(v){const w=v.el.clientWidth,h=v.el.clientHeight;for(const L of v.labels){if(!L.show()){L.el.style.display='none';continue}_p.copy(L.pos()).project(v.cam);if(_p.z>1||_p.z<-1){L.el.style.display='none';continue}L.el.style.display='';L.el.style.transform=`translate(${((_p.x+1)/2*w).toFixed(1)}px,${((1-_p.y)/2*h).toFixed(1)}px) translate(-50%,-135%)`;}}
+function stars(s,n=1400,R=1600){const p=new Float32Array(n*3);for(let i=0;i<n;i++){const u=Math.random()*2-1,a=Math.random()*Math.PI*2,q=Math.sqrt(1-u*u);p[i*3]=R*q*Math.cos(a);p[i*3+1]=R*u;p[i*3+2]=R*q*Math.sin(a);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));s.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaab6dd,size:2,sizeAttenuation:false})));}
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;}
+const glowTex=canvasTex(64,64,(x)=>{const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,255,255,.8)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);});
+function seg(parent,color,dash){const g=new THREE.BufferGeometry().setFromPoints([V3(),V3(0,1,0)]);const m=dash?new THREE.LineDashedMaterial({color,dashSize:2,gapSize:1.4}):new THREE.LineBasicMaterial({color});const l=new THREE.Line(g,m);l.frustumCulled=false;parent.add(l);return{l,set(pts){g.setFromPoints(pts);if(dash)l.computeLineDistances();}};}
+
+/* ---------- 2D canvas helpers ---------- */
+function cv(c){const d=Math.min(devicePixelRatio,2),W=Math.max(1,c.clientWidth),H=Math.max(1,c.clientHeight);if(c.width!==Math.round(W*d)||c.height!==Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d);}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,W,H);return{x,W,H};}
+function nice(a,b,n){const s=(b-a)/n,m=Math.pow(10,Math.floor(Math.log10(s))),r=s/m,st=(r<1.5?1:r<3?2:r<7?5:10)*m,out=[];for(let v=Math.ceil(a/st)*st;v<=b+st*1e-6;v+=st)out.push(Math.abs(v)<st*1e-6?0:+v.toPrecision(10));return out;}
+function fmt(v){const a=Math.abs(v);return a>=1e4||(a<1e-3&&a>0)?v.toExponential(0):+v.toPrecision(4)+'';}
+function axes(g,o){const{x,W,H}=g,m={l:56,r:14,t:30,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b;const X=v=>m.l+(v-o.x0)/(o.x1-o.x0)*pw,Y=v=>m.t+(1-(v-o.y0)/(o.y1-o.y0))*ph;
+  x.font='12px "Red Hat Text",sans-serif';x.lineWidth=1;const small=W<520;
+  for(const t of nice(o.x0,o.x1,small?4:7)){x.strokeStyle='#15244a';x.beginPath();x.moveTo(X(t),m.t);x.lineTo(X(t),m.t+ph);x.stroke();x.fillStyle='#8f9bc0';x.textAlign='center';x.fillText(fmt(t),X(t),m.t+ph+15);}
+  for(const t of nice(o.y0,o.y1,small?3:4)){x.strokeStyle='#15244a';x.beginPath();x.moveTo(m.l,Y(t));x.lineTo(m.l+pw,Y(t));x.stroke();x.fillStyle='#8f9bc0';x.textAlign='right';x.fillText(fmt(t),m.l-6,Y(t)+4);}
+  x.strokeStyle='#2c3d70';x.strokeRect(m.l,m.t,pw,ph);x.fillStyle='#8f9bc0';x.textAlign='right';if(o.xl)x.fillText(o.xl,m.l+pw,H-2);
+  return{X,Y,m,pw,ph};}
+function line(x,pts,X,Y,col,w=1.6){x.strokeStyle=col;x.lineWidth=w;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.stroke();}
+function bind(id,f,fn){const i=$('#'+id),o=$('#'+id+'o');const up=()=>{if(o)o.textContent=f(+i.value);fn&&fn();};i.addEventListener('input',up);up();return i;}
+
+/* ====================================================================
+   1. SATELLITE MODEL
+   ==================================================================== */
+const COMPS=[
+ {id:'elem',g:'Radar antenna',n:'Radiating elements',r:'Dual-polarised microstrip patches that turn guided RF into a radiated wave and back. Hundreds of them, spaced about 0.7 λ, act together as one large aperture.',f:'≈ 0.7 λ spacing · H and V polarisation',eq:String.raw`G=\frac{4\pi A_e}{\lambda^{2}}`},
+ {id:'trm',g:'Radar antenna',n:'T/R modules',r:'Each module holds a high-power amplifier (transmit), a low-noise amplifier (receive), a circulator/switch, and a digitally set phase shifter and attenuator. A phase ramp across the modules steers the beam electronically, which enables ScanSAR, TOPS and spotlight modes without turning the satellite.',f:'Hundreds of modules, a few W to tens of W each',eq:String.raw`\Delta\phi=\frac{2\pi d\sin\theta_s}{\lambda}`},
+ {id:'panel',g:'Radar antenna',n:'Antenna panels & hinges',r:'Carbon-fibre honeycomb panels carry the tiles and fold for launch. The along-track length sets the azimuth beamwidth and the best stripmap resolution; the height sets the swath.',f:'L_a ≈ 10–12 m, W_a ≈ 1–1.5 m',eq:String.raw`\theta_a\approx\frac{\lambda}{L_a},\quad\delta_a\approx\frac{L_a}{2}`},
+ {id:'rfnet',g:'Radar electronics',n:'RF distribution & calibration network',r:'Waveguides and coax that split the transmit pulse to every tile and combine the received echoes. A calibration loop injects copies of the signal so gain and phase drift can be measured and removed.',f:'Phase-matched paths; calibration pulses in every data take',eq:''},
+ {id:'wfg',g:'Radar electronics',n:'Waveform generator (chirp)',r:'A digital synthesiser produces the linear-FM chirp. A long chirp carries a lot of energy at modest peak power, yet after matched filtering it behaves like a pulse of length 1/B.',f:'B ≈ 50–600 MHz, τ ≈ 10–60 µs',eq:String.raw`s(t)=\operatorname{rect}\!\left(\tfrac{t}{\tau}\right)e^{j\pi K t^{2}}`},
+ {id:'stalo',g:'Radar electronics',n:'STALO & up-converter',r:'The stable local oscillator is the radar’s clock. It mixes the chirp up to the carrier and the echo back down. SAR adds echo phases coherently over seconds, so this oscillator must hold phase to a small fraction of a cycle.',f:'C-band f₀ = 5.405 GHz (λ = 5.55 cm)',eq:String.raw`\lambda=\frac{c}{f_0}`},
+ {id:'rx',g:'Radar electronics',n:'Receiver & ADC',r:'Down-converts the echo, splits it into in-phase and quadrature parts (I/Q) and digitises it inside a timed sampling window that covers the swath. Block-adaptive quantisation then compresses the samples.',f:'f_s > B; 8–10 bit, BAQ to 3–4 bit',eq:String.raw`t_{\text{echo}}=\frac{2R}{c}`},
+ {id:'ssr',g:'Data chain',n:'Solid-state recorder',r:'Stores the raw echo matrix (range samples × pulses) until a ground station is in view. Raw SAR data rates reach hundreds of Mbit/s.',f:'Several Tbit of flash memory',eq:''},
+ {id:'xtx',g:'Data chain',n:'X-band transmitter',r:'Encodes and modulates the stored data for the downlink.',f:'≈ 0.5–2.6 Gbit/s',eq:''},
+ {id:'xant',g:'Data chain',n:'X-band downlink antenna',r:'A steerable antenna on the Earth-facing side points at the ground station during a pass. Raw data are usually focused into images on the ground.',f:'Gimballed',eq:''},
+ {id:'gnss',g:'Platform',n:'GNSS antenna & receiver',r:'Gives the orbit to centimetre accuracy. Focusing needs the antenna path known to a fraction of a wavelength; interferometry needs even better.',f:'Orbit known to ≈ 5 cm after processing',eq:''},
+ {id:'st',g:'Platform',n:'Star trackers',r:'Cameras that match star patterns to measure attitude. Pointing knowledge keeps the beam on the planned swath and controls the Doppler centroid.',f:'Arc-second accuracy',eq:String.raw`f_{DC}=\frac{2v\sin\theta_{sq}}{\lambda}`},
+ {id:'rw',g:'Platform',n:'Reaction wheels',r:'Spinning wheels trade momentum with the spacecraft to turn it. They also run yaw steering, which cancels the Doppler shift from Earth rotation.',f:'4 wheels for redundancy',eq:''},
+ {id:'mtq',g:'Platform',n:'Magnetorquers',r:'Electromagnet rods that push against Earth’s magnetic field to unload momentum built up in the wheels.',f:'3 orthogonal rods',eq:''},
+ {id:'obc',g:'Platform',n:'On-board computer',r:'Runs the command timeline: when to switch the radar on, which beam, which PRF, when to downlink.',f:'Radiation-tolerant processor',eq:''},
+ {id:'tc',g:'Platform',n:'S-band TT&C antennas',r:'Telemetry, tracking and command link for housekeeping data and uploading imaging plans.',f:'kbit/s',eq:''},
+ {id:'solar',g:'Power & thermal',n:'Solar array',r:'Converts sunlight to electricity. Many SAR missions fly dawn–dusk sun-synchronous orbits, so the array is almost always lit.',f:'Several kW',eq:''},
+ {id:'bat',g:'Power & thermal',n:'Battery',r:'Supplies the large peak power the radar draws while imaging, which can exceed what the array delivers at that moment.',f:'Li-ion',eq:''},
+ {id:'pcdu',g:'Power & thermal',n:'Power conditioning & distribution',r:'Regulates array and battery power and switches it to every unit.',f:'',eq:''},
+ {id:'rad',g:'Power & thermal',n:'Radiator',r:'A white panel facing cold space that dumps heat from the electronics.',f:'',eq:''},
+ {id:'tank',g:'Propulsion',n:'Propellant tank',r:'Holds hydrazine for orbit keeping. Repeat-pass interferometry needs the satellite to return to almost the same orbital tube every cycle.',f:'Orbit tube ≈ 100–200 m',eq:''},
+ {id:'thr',g:'Propulsion',n:'Thrusters',r:'Small monopropellant thrusters for orbit adjustment and collision avoidance.',f:'≈ 1 N class',eq:''},
+ {id:'shell',g:'Structure',n:'Bus structure & insulation',r:'The box that carries everything, wrapped in gold multi-layer insulation. Slide X-ray up or open the exploded view to see inside.',f:'',eq:''}
+];
+const comps={};for(const d of COMPS)comps[d.id]={...d,objs:[],mats:[]};
+
+const sat=makeView($('#v-sat'));views.satellite=sat;
+const S=sat.scene;lights(S);stars(S);
+sat.cam.position.set(13,5.5,7.5);sat.ctl.target.set(0,-0.8,1.2);sat.ctl.minDistance=2;sat.ctl.maxDistance=60;
+const earth=new THREE.Mesh(new THREE.SphereGeometry(400,96,64),new THREE.MeshStandardMaterial({color:0x123a6b,roughness:.95,emissive:0x030a18}));earth.position.set(0,-412,0);S.add(earth);
+const craft=new THREE.Group();S.add(craft);
+const pick=[];
+function M(id,color,o={}){const m=new THREE.MeshStandardMaterial({color,metalness:o.m??0.3,roughness:o.r??0.55,map:o.map||null,side:o.ds?THREE.DoubleSide:THREE.FrontSide});m.userData.base=o.op??1;comps[id].mats.push(m);return m;}
+function add(id,obj,parent=craft,dir,k=1){obj.traverse(o=>{o.userData.comp=id});parent.add(obj);comps[id].objs.push({o:obj,p0:obj.position.clone(),dir:(dir||obj.position.clone().normalize()),k});pick.push(obj);return obj;}
+function box(id,s,p,color,o={}){const m=new THREE.Mesh(new THREE.BoxGeometry(...s),M(id,color,o));m.position.set(...p);return add(id,m,o.parent,o.dir,o.k??1.4);}
+function cyl(id,rt,rb,h,p,color,rot=[0,0,0],o={}){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,o.seg||24,1,!!o.open),M(id,color,{...o,ds:o.open}));m.position.set(...p);m.rotation.set(...rot);return add(id,m,o.parent,o.dir,o.k??1.4);}
+
+/* bus shell */
+const shellM=M('shell',0xd9ad45,{m:.35,r:.45});
+const BX=1.2,BY=1,BZ=0.9,T=0.03;
+[[[T,2*BY,2*BZ],[BX,0,0]],[[T,2*BY,2*BZ],[-BX,0,0]],[[2*BX,T,2*BZ],[0,BY,0]],[[2*BX,T,2*BZ],[0,-BY,0]],[[2*BX,2*BY,T],[0,0,BZ]],[[2*BX,2*BY,T],[0,0,-BZ]]].forEach(([s,p])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(...s),shellM);m.position.set(...p);add('shell',m,craft,V3(...p).normalize(),2.4);});
+/* interior */
+{const m=new THREE.Mesh(new THREE.SphereGeometry(0.42,32,20),M('tank',0xb7bcc6,{m:.85,r:.25}));m.position.set(-0.6,0.05,-0.2);add('tank',m,craft,V3(-1,0.2,-0.4).normalize(),1.3);}
+box('bat',[0.55,0.34,0.42],[0.6,-0.62,-0.42],0x3d4a5c);
+box('pcdu',[0.45,0.3,0.36],[0.05,-0.66,-0.48],0x55606f);
+[[0.62,0.5,-0.55,0,0,0.5],[0.3,0.5,-0.55,0,0,-0.5],[0.46,0.5,-0.3,0.5,0,0],[0.46,0.5,-0.78,-0.5,0,0]].forEach(a=>cyl('rw',0.15,0.15,0.08,[a[0],a[1],a[2]],0x2a2f3a,[a[3],a[4],a[5]],{m:.6}));
+box('obc',[0.4,0.24,0.3],[0.8,0.58,0.38],0x2f6b4f);
+box('ssr',[0.45,0.24,0.34],[-0.15,0.62,0.48],0x4b3f7a);
+box('xtx',[0.36,0.24,0.3],[-0.35,-0.66,-0.4],0x6b4a2f);
+box('wfg',[0.36,0.22,0.3],[0.78,-0.12,0.52],0xc2185b);
+box('stalo',[0.3,0.2,0.26],[0.78,0.22,0.56],0x8e24aa);
+box('rx',[0.42,0.22,0.3],[0.22,-0.16,0.52],0x0277bd);
+box('gnss',[0.24,0.12,0.2],[0.15,0.6,-0.32],0x5d6b7f);
+box('tc',[0.24,0.14,0.2],[-0.85,-0.62,0.5],0x6f5f7f);
+cyl('mtq',0.03,0.03,0.62,[-0.45,-0.82,-0.62],0x9a6a3a,[0,0,Math.PI/2]);
+cyl('mtq',0.03,0.03,0.62,[-1.05,0.0,-0.68],0x9a6a3a);
+cyl('mtq',0.03,0.03,0.62,[-1.05,-0.75,0.25],0x9a6a3a,[Math.PI/2,0,0]);
+/* exterior platform */
+box('rad',[0.02,1.6,1.4],[1.24,0,0],0xe9eef5,{m:.1,r:.3,dir:V3(1,0,0),k:2.8});
+[[-0.9,1.13,-0.5,-0.35,0,0.25],[-0.55,1.13,-0.68,-0.3,0,-0.25]].forEach(a=>{const g=new THREE.Group();const b=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.2,20),M('st',0x2b2f38,{m:.6}));const bf=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.08,0.22,24,1,true),M('st',0x111318,{ds:1}));bf.position.y=0.2;g.add(b,bf);g.position.set(a[0],a[1],a[2]);g.rotation.set(a[3],a[4],a[5]);add('st',g,craft,V3(0,1,0),2.6);});
+cyl('gnss',0.17,0.17,0.06,[0.7,1.06,-0.4],0xdfe3ea,[0,0,0],{dir:V3(0,1,0),k:2.6});
+{const g=new THREE.Group();const gm=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.22,16),M('xant',0x9aa3b0,{m:.7}));gm.position.y=-0.1;const dish=new THREE.Mesh(new THREE.SphereGeometry(0.3,28,10,0,Math.PI*2,0,0.85),M('xant',0xeef1f6,{ds:1,r:.4}));dish.rotation.x=Math.PI;dish.position.y=-0.05;g.add(gm,dish);g.position.set(0.75,-1.12,-0.45);add('xant',g,craft,V3(0,-1,0),2.6);}
+cyl('tc',0.03,0.03,0.3,[-0.2,1.15,0.6],0xd0d4dc,[0,0,0],{dir:V3(0,1,0),k:2.6});
+cyl('tc',0.03,0.03,0.3,[-0.6,-1.15,0.5],0xd0d4dc,[0,0,0],{dir:V3(0,-1,0),k:2.6});
+[[0.55,0.45],[0.55,-0.45],[-0.55,0.45],[-0.55,-0.45]].forEach(([y,z])=>cyl('thr',0.035,0.085,0.16,[-1.3,y,z],0x8a8f99,[0,0,-Math.PI/2],{open:1,dir:V3(-1,0,0),k:2.6,m:.8}));
+/* solar wing */
+{const t=canvasTex(256,512,(x,w,h)=>{x.fillStyle='#0d1b4a';x.fillRect(0,0,w,h);for(let i=0;i<8;i++)for(let j=0;j<16;j++){x.fillStyle=`hsl(225,55%,${18+Math.random()*6}%)`;x.fillRect(i*32+2,j*32+2,28,28);}x.strokeStyle='#8d9ab8';x.lineWidth=1;for(let i=0;i<=8;i++){x.beginPath();x.moveTo(i*32,0);x.lineTo(i*32,h);x.stroke();}});
+ const g=new THREE.Group();const boom=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,1.2,12),M('solar',0x9aa3b0,{m:.7}));boom.rotation.x=Math.PI/2;boom.position.z=-0.6;g.add(boom);
+ const sm=M('solar',0xffffff,{map:t,m:.4,r:.35});const back=M('solar',0xe8e8ea);
+ for(let k=0;k<2;k++){const p=new THREE.Mesh(new THREE.BoxGeometry(2.3,0.04,2.6),[back,back,sm,back,back,back]);p.position.z=-2.6-k*2.7;g.add(p);}
+ g.position.set(0,0.35,-0.92);add('solar',g,craft,V3(0,0,-1),2.6);}
+/* SAR antenna */
+const LOOK=35*Math.PI/180;
+const ant=new THREE.Group();const antP0=V3(0,-0.45,1.45),antDir=V3(0,-0.35,1).normalize();ant.position.copy(antP0);ant.rotation.x=LOOK;craft.add(ant);
+const ANTN=V3(0,-Math.sin(LOOK),Math.cos(LOOK));
+{const pm=M('panel',0x56637d,{m:.4,r:.6});
+ for(let p=0;p<5;p++){const m=new THREE.Mesh(new THREE.BoxGeometry(1.96,1.5,0.05),pm);m.position.set((p-2)*2,0,-0.06);add('panel',m,ant,V3(0,0,-1),0.5);}
+ for(let p=0;p<4;p++){const h=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,1.4,12),M('panel',0x9aa3b0,{m:.8}));h.position.set((p-1.5)*2,0,-0.09);add('panel',h,ant,V3(0,0,-1),0.5);}
+ const o=new THREE.Object3D();
+ const trm=new THREE.InstancedMesh(new THREE.BoxGeometry(0.26,0.19,0.06),M('trm',0x2e8b57,{m:.5,r:.4}),150);let i=0;
+ for(let p=0;p<5;p++)for(let a=0;a<6;a++)for(let b=0;b<5;b++){o.position.set((p-2)*2+(a-2.5)*0.32,(b-2)*0.28,0);o.updateMatrix();trm.setMatrixAt(i++,o.matrix);}
+ add('trm',trm,ant,V3(0,0,1),0.15);
+ const el=new THREE.InstancedMesh(new THREE.BoxGeometry(0.115,0.115,0.012),M('elem',0xd08a4a,{m:.9,r:.3}),540);i=0;
+ for(let p=0;p<5;p++)for(let a=0;a<12;a++)for(let b=0;b<9;b++){o.position.set((p-2)*2+(a-5.5)*0.163,(b-4)*0.163,0);o.updateMatrix();el.setMatrixAt(i++,o.matrix);}
+ el.position.z=0.06;add('elem',el,ant,V3(0,0,1),0.9);
+ const rm=M('rfnet',0xd4af37,{m:.9,r:.3});const man=new THREE.Group();
+ const mh=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,9.6,10),rm);mh.rotation.z=Math.PI/2;man.add(mh);
+ for(let p=0;p<5;p++){const b=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,1.3,8),rm);b.position.x=(p-2)*2;man.add(b);}
+ man.position.z=-0.13;add('rfnet',man,ant,V3(0,0,-1),0.9);}
+/* bus-to-antenna RF harness (rebuilt on explode) */
+let link=null,linkCurve=null;const linkMat=comps.rfnet.mats[0];
+function rebuildLink(){craft.updateMatrixWorld(true);const a=comps.wfg.objs[0].o.getWorldPosition(V3()),b=comps.rfnet.objs[0].o.getWorldPosition(V3());
+  linkCurve=new THREE.CatmullRomCurve3([a,a.clone().add(V3(0,0,0.25)),V3(0.6,(a.y+b.y)/2,(a.z+b.z)/2+0.1),b.clone().addScaledVector(ANTN,-0.4),b]);
+  if(link){link.geometry.dispose();link.geometry=new THREE.TubeGeometry(linkCurve,40,0.035,8,false);}else{link=new THREE.Mesh(new THREE.TubeGeometry(linkCurve,40,0.035,8,false),linkMat);link.userData.comp='rfnet';craft.add(link);pick.push(link);}}
+/* beam */
+const beamG=new THREE.Group();ant.add(beamG);const BL=20;
+{const n=[[-5,-.75,.1],[5,-.75,.1],[5,.75,.1],[-5,.75,.1]],f=[[-5.6,-4,BL],[5.6,-4,BL],[5.6,4,BL],[-5.6,4,BL]];const pts=[...n,...f].flat();
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g.setIndex([0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7]);
+ beamG.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:MAG,transparent:true,opacity:.06,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending})));
+ beamG.add(new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:MAG,transparent:true,opacity:.35})));}
+const pulses=[0,1,2].map(()=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({color:MAG,transparent:true,opacity:.35,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));beamG.add(m);return m;});
+
+/* explode / xray */
+let EX=0,XR=0;
+function applyExplode(){for(const id in comps)for(const it of comps[id].objs)it.o.position.copy(it.p0).addScaledVector(it.dir,EX*it.k);ant.position.copy(antP0).addScaledVector(antDir,EX*2.4);rebuildLink();}
+function applyXray(){const f={shell:.93,panel:.85,elem:.7,rad:.85,solar:.5};for(const id in comps){const k=f[id]||0;for(const m of comps[id].mats){const op=1-k*XR;m.opacity=op;m.transparent=op<1;m.depthWrite=op>.6;}}}
+bind('xray',v=>Math.round(v*100)+'%',()=>{XR=+$('#xray').value;applyXray();});
+bind('expl',v=>Math.round(v*100)+'%',()=>{EX=+$('#expl').value;applyExplode();});
+$('#seeall').onclick=()=>{$('#labs').checked=true;$('#xray').value=0.75;$('#expl').value=0.7;$('#xray').dispatchEvent(new Event('input'));$('#expl').dispatchEvent(new Event('input'));flyTo(V3(0,-0.3,1),17,V3(1,0.55,0.9));};
+
+/* selection */
+let SEL=null,FLASH=null;const sel=new THREE.Color(0xff2d78),fl=new THREE.Color(0x3cc8ff),blk=new THREE.Color(0);
+function paint(){for(const id in comps)for(const m of comps[id].mats)m.emissive.copy(id===SEL?sel:id===FLASH?fl:blk).multiplyScalar(id===SEL?.45:id===FLASH?.6:1);}
+function anchor(id){const o=comps[id].objs[0]?.o;return o?o.getWorldPosition(V3()):V3();}
+function select(id,fly){SEL=id;paint();const c=comps[id],I=$('#info');if(!id){I.hidden=true;}else{
+  I.hidden=false;I.innerHTML=`<button class="x" aria-label="Close">×</button><h4></h4><div class="g"></div><div class="r"></div>${c.f?'<div class="f"></div>':''}${c.eq?'<div class="e" style="margin-top:6px;overflow-x:auto"></div>':''}`;
+  I.querySelector('h4').textContent=c.n;I.querySelector('.g').textContent=c.g;I.querySelector('.r').textContent=c.r;if(c.f)I.querySelector('.f').textContent='Typical: '+c.f;if(c.eq)I.querySelector('.e').innerHTML=tex(c.eq);
+  I.querySelector('.x').onclick=()=>select(null);
+  if(fly){const big={solar:9,panel:12,elem:10,trm:10,shell:6,rfnet:8}[id]||3.2;flyTo(anchor(id),big);}}
+  document.querySelectorAll('#clist .btn').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+  for(const L of sat.labels)L.el.classList.toggle('sel',L.id===id);}
+let fly=null;
+function flyTo(t,dist,dir){const d=dir?dir.clone().normalize():sat.cam.position.clone().sub(sat.ctl.target).normalize();fly={t:0,ft:sat.ctl.target.clone(),tt:t.clone(),fc:sat.cam.position.clone(),tc:t.clone().addScaledVector(d,dist)};}
+$('#reset').onclick=()=>{flyTo(V3(0,-0.8,1.2),16,V3(13,6.3,6.3));select(null);};
+/* list */
+{const groups=[...new Set(COMPS.map(c=>c.g))];$('#clist').innerHTML=groups.map(g=>`<h4>${g}</h4><div class="row">${COMPS.filter(c=>c.g===g).map(c=>`<button class="btn" data-id="${c.id}"></button>`).join('')}</div>`).join('');
+ document.querySelectorAll('#clist .btn').forEach(b=>{b.textContent=comps[b.dataset.id].n;b.onclick=()=>select(b.dataset.id,true);});}
+/* labels */
+const labOff={elem:V3(0,0,0),panel:V3(-3,0.9,0),trm:V3(2,0,0),solar:V3(0,0.2,-2),rfnet:V3(-2,0,0)};
+for(const c of COMPS){const L=label(sat,'',()=>{let p=anchor(c.id);if(c.id==='rfnet'&&linkCurve)p=linkCurve.getPoint(0.5);if(c.id==='trm'||c.id==='panel'||c.id==='elem'){const o=comps[c.id].objs[0].o;p=o.localToWorld(labOff[c.id].clone());if(c.id==='trm')p=o.localToWorld(V3(3,-0.4,0));if(c.id==='elem')p=o.localToWorld(V3(-1,0.5,0));}else if(labOff[c.id])p.add(labOff[c.id]);return p;});L.el.textContent=c.n;L.id=c.id;L.show=()=>$('#labs').checked||SEL===c.id;L.el.onclick=()=>select(c.id,true);}
+/* picking */
+{const rc=new THREE.Raycaster(),m=new THREE.Vector2();let down=null;
+ sat.r.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+ sat.r.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const b=sat.r.domElement.getBoundingClientRect();m.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);rc.setFromCamera(m,sat.cam);
+  const hits=rc.intersectObjects(pick,true);for(const h of hits){const id=h.object.userData.comp;if(!id)continue;if(id==='shell'&&XR>.4)continue;if((id==='panel'||id==='elem')&&XR>.6)continue;select(id,false);return;}select(null);});}
+/* signal flow */
+const FLOW=[
+ ['wfg','Waveform generator synthesises the chirp',0],['stalo','STALO up-converts it to the carrier f₀',0],['link','RF harness carries it to the antenna',0],['rfnet','RF network splits it to every tile',0],['trm','T/R module power amplifiers boost it; phase shifters steer the beam',0],['elem','Radiating elements launch the pulse',0],
+ ['ground','≈ 850 km to the ground; every scatterer reflects a weak echo (round trip ≈ 5.7 ms)',0],
+ ['elem','Elements catch the echo',1],['trm','Low-noise amplifiers in each T/R module lift the faint echo',1],['rfnet','Network combines all tiles',1],['link','Echo returns to the central electronics',1],['rx','Receiver mixes down; the ADC samples I and Q',1],['ssr','Solid-state recorder stores the raw echo data',1],['xtx','X-band transmitter modulates the data',1],['xant','Downlink antenna beams the data to a ground station',1],['station','Ground station receives; a processor focuses the image (lessons 3–6)',1]];
+function flowPos(k){if(k==='link')return linkCurve.getPoint(0.5);if(k==='ground'){const o=V3(0,0,BL);return ant.localToWorld(o);}if(k==='station')return anchor('xant').add(V3(0,-10,0));if(k==='elem')return comps.elem.objs[0].o.localToWorld(V3(0,0,0.05));if(k==='trm')return comps.trm.objs[0].o.getWorldPosition(V3());if(k==='rfnet')return comps.rfnet.objs[0].o.getWorldPosition(V3());return anchor(k);}
+const spark=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:MAG,transparent:true,depthTest:false,blending:THREE.AdditiveBlending}));spark.scale.set(.9,.9,.9);spark.visible=false;S.add(spark);
+const trail=[...Array(8)].map((_,i)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:MAG,transparent:true,opacity:.5-i*.05,depthTest:false,blending:THREE.AdditiveBlending}));s.scale.setScalar(.6-i*.05);s.visible=false;S.add(s);return s;});
+const hist=[];let fs={i:0,t:0,d:1};
+function flowCap(){const f=FLOW[(fs.i+1)%FLOW.length];$('#flowcap').innerHTML=`<span style="border-color:${f[2]?'#3cc8ff':'#ff2d78'}">${f[2]?'Receive':'Transmit'} · ${f[1]}</span>`;FLASH=comps[f[0]]?f[0]:f[0]==='link'?'rfnet':null;paint();}
+$('#flow').addEventListener('change',e=>{const on=e.target.checked;spark.visible=on;trail.forEach(s=>s.visible=on);if(on){fs={i:0,t:0,d:1};flowCap();}else{$('#flowcap').innerHTML='';FLASH=null;paint();}});
+applyExplode();applyXray();
+sat.tick=(dt,T)=>{
+  if(fly){fly.t=Math.min(1,fly.t+dt*1.6);const e=1-Math.pow(1-fly.t,3);sat.ctl.target.lerpVectors(fly.ft,fly.tt,e);sat.cam.position.lerpVectors(fly.fc,fly.tc,e);if(fly.t>=1)fly=null;}
+  beamG.visible=$('#beam').checked;
+  pulses.forEach((m,i)=>{const z=((T*0.45+i/3)%1)*BL;m.position.set(0,0,z);m.scale.set(10+z*0.06,1.5+z*0.33,1);m.material.opacity=.35*(1-z/BL);});
+  if(spark.visible){const a=flowPos(FLOW[fs.i][0]),b=flowPos(FLOW[(fs.i+1)%FLOW.length][0]);if(fs.t===0)fs.d=Math.min(2.4,Math.max(0.8,a.distanceTo(b)/5));fs.t+=dt;const u=Math.min(1,fs.t/fs.d);spark.position.lerpVectors(a,b,u*u*(3-2*u));
+    const rx=FLOW[(fs.i+1)%FLOW.length][2];spark.material.color.setHex(rx?CYN:MAG);hist.unshift(spark.position.clone());hist.length=Math.min(hist.length,24);trail.forEach((s,i)=>{const h=hist[(i+1)*3];if(h)s.position.copy(h);s.material.color.setHex(rx?CYN:MAG);});
+    if(u>=1){fs.i=(fs.i+1)%FLOW.length;fs.t=0;if(fs.i===FLOW.length-1){fs.i=0;}flowCap();}}
+};
+
+/* ====================================================================
+   2. GEOMETRY
+   ==================================================================== */
+const geo=makeView($('#v-geo'));views.geometry=geo;
+{const G=geo.scene;lights(G);stars(G,800,2500);
+ geo.cam.position.set(-175,48,-12);geo.ctl.target.set(0,30,24);geo.ctl.maxDistance=600;
+ const gt=canvasTex(512,512,(x,w,h)=>{x.fillStyle='#26402f';x.fillRect(0,0,w,h);for(let i=0;i<900;i++){x.fillStyle=`hsla(${80+Math.random()*50},${20+Math.random()*25}%,${16+Math.random()*16}%,.55)`;x.beginPath();x.arc(Math.random()*w,Math.random()*h,4+Math.random()*26,0,7);x.fill();}});
+ gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(3,3);
+ const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshStandardMaterial({map:gt,roughness:1}));ground.rotation.x=-Math.PI/2;G.add(ground);
+ const grid=new THREE.GridHelper(700,70,0x3a5a7a,0x2a4058);grid.position.y=0.05;grid.material.transparent=true;grid.material.opacity=.35;G.add(grid);
+ const sat2=new THREE.Group();{const b=new THREE.Mesh(new THREE.BoxGeometry(3,2.4,2.2),new THREE.MeshStandardMaterial({color:0xc9a04a,metalness:.7,roughness:.35}));const a=new THREE.Mesh(new THREE.BoxGeometry(12,1.6,0.2),new THREE.MeshStandardMaterial({color:0x56637d}));a.position.set(0,-1,1.6);a.rotation.x=0.6;const s=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.08,8),new THREE.MeshStandardMaterial({color:0x1a2c6a,metalness:.4}));s.position.set(0,0.6,-5.5);sat2.add(b,a,s);}sat2.scale.setScalar(2.6);G.add(sat2);
+ const nadir=seg(G,0xffffff,true),rc=seg(G,0xff2d78),rn=seg(G,0xff86b0),rf=seg(G,0xff86b0),track=seg(G,0xffffff,true),arcL=seg(G,0xffffff),arcI=seg(G,0x3cc8ff),vert=seg(G,0x3cc8ff,true);
+ const vArrow=new THREE.ArrowHelper(V3(1,0,0),V3(),14,0xffffff,3,1.6);G.add(vArrow);
+ const fpG=new THREE.BufferGeometry();fpG.setAttribute('position',new THREE.Float32BufferAttribute(new Array(12).fill(0),3));fpG.setIndex([0,1,2,0,2,3]);const fp=new THREE.Mesh(fpG,new THREE.MeshBasicMaterial({color:MAG,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false}));fp.frustumCulled=false;G.add(fp);
+ const bmG=new THREE.BufferGeometry();bmG.setAttribute('position',new THREE.Float32BufferAttribute(new Array(15).fill(0),3));bmG.setIndex([0,1,2,0,2,3,0,3,4,0,4,1]);const bm=new THREE.Mesh(bmG,new THREE.MeshBasicMaterial({color:MAG,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));bm.frustumCulled=false;G.add(bm);
+ const strip=new THREE.Mesh(new THREE.PlaneGeometry(700,1),new THREE.MeshBasicMaterial({color:0xff2d78,transparent:true,opacity:.12,depthWrite:false}));strip.rotation.x=-Math.PI/2;strip.position.y=0.1;G.add(strip);
+ const st={};
+ const arc=(c,u,v,ang,r)=>{const w=v.clone().sub(u.clone().multiplyScalar(u.dot(v))).normalize(),pts=[];for(let i=0;i<=32;i++){const t=ang*i/32;pts.push(c.clone().addScaledVector(u,r*Math.cos(t)).addScaledVector(w,r*Math.sin(t)));}return pts;};
+ const L1=label(geo,'θ<sub>l</sub> look angle',()=>st.aL),L2=label(geo,'θ<sub>i</sub> incidence',()=>st.aI),L3=label(geo,'H altitude',()=>V3(0,st.H/2,-2)),L4=label(geo,'R<sub>0</sub> slant range',()=>V3(0,st.H*0.5,st.yc*0.5)),L5=label(geo,'Swath W<sub>g</sub>',()=>V3(st.fpx+3,0,(st.yn+st.yf)/2)),L6=label(geo,'Nadir',()=>V3(0,0,0)),L7=label(geo,'v (flight direction)',()=>V3(22,st.H,0)),L8=label(geo,'Ground track',()=>V3(-70,0,0)),L9=label(geo,'Imaged strip',()=>V3(-60,0,(st.yn+st.yf)/2));
+ [L1,L2,L3,L4,L5,L6,L7,L8,L9].forEach(L=>L.el.classList.add('dim'));
+ const Re=6371;
+ function sph(th,H){const ti=Math.asin(Math.min(1,(Re+H)/Re*Math.sin(th))),g=ti-th;return{ti,gr:Re*g,R:Re*Math.sin(g)/Math.sin(th)};}
+ function upd(){const H=+$('#gH').value,tl=+$('#gT').value*Math.PI/180,W=+$('#gW').value,La=+$('#gL').value,B=+$('#gB').value*1e6,lam=+$('#gBand').value;
+  const te=lam/W,Hs=H/10;st.H=Hs;
+  const yn=Hs*Math.tan(tl-te/2),yc=Hs*Math.tan(tl),yf=Hs*Math.tan(tl+te/2);Object.assign(st,{yn,yc,yf});
+  const S0=V3(0,Hs,0);sat2.position.copy(S0);vArrow.position.copy(S0).add(V3(8,0,0));
+  nadir.set([S0,V3(0,0,0)]);rc.set([S0,V3(0,0,yc)]);rn.set([S0,V3(0,0,yn)]);rf.set([S0,V3(0,0,yf)]);track.set([V3(-350,0.2,0),V3(350,0.2,0)]);
+  const Rn=Math.hypot(Hs,yn),Rf=Math.hypot(Hs,yf),an=lam*Rn*10/La/2,af=lam*Rf*10/La/2;st.fpx=af;
+  const P=[-an,0.3,yn, an,0.3,yn, af,0.3,yf, -af,0.3,yf];fpG.attributes.position.array.set(P);fpG.attributes.position.needsUpdate=true;
+  bmG.attributes.position.array.set([0,Hs,0,...P]);bmG.attributes.position.needsUpdate=true;
+  strip.scale.y=yf-yn;strip.position.z=(yn+yf)/2;
+  const dn=V3(0,-1,0),dc=V3(0,-Hs,yc).normalize();const aL=arc(S0,dn,dc,tl,Math.min(14,Hs*0.3));arcL.set(aL);st.aL=aL[16];
+  const G0=V3(0,0.3,yc),up=V3(0,1,0),ds=V3(0,Hs,-yc).normalize();const aI=arc(G0,up,ds,tl,Math.min(11,Hs*0.25));arcI.set(aI);st.aI=aI[16];vert.set([G0,V3(0,Math.min(24,Hs*0.5),yc)]);
+  const c=sph(tl,H),n=sph(tl-te/2,H),f=sph(tl+te/2,H);const dr=C0/(2*B);
+  $('#gRead').innerHTML=[['Slant range R₀ (spherical Earth)',c.R.toFixed(0)+' km'],['Incidence angle θᵢ',(c.ti*180/Math.PI).toFixed(1)+'°'],['Ground range from nadir',c.gr.toFixed(0)+' km'],['Elevation beamwidth θₑₗ',(te*180/Math.PI).toFixed(2)+'°'],['Swath width W_g',(f.gr-n.gr).toFixed(1)+' km'],['Azimuth footprint λR₀/L_a',(lam*c.R/La).toFixed(2)+' km'],['Slant-range resolution c/2B',dr.toFixed(2)+' m'],['Ground-range resolution',(dr/Math.sin(c.ti)).toFixed(2)+' m']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+ }
+ bind('gH',v=>v+' km',upd);bind('gT',v=>v+'°',upd);bind('gW',v=>v.toFixed(2)+' m',upd);bind('gL',v=>v.toFixed(1)+' m',upd);bind('gB',v=>v+' MHz',upd);$('#gBand').addEventListener('change',upd);upd();
+}
+/* terrain distortion canvas */
+function drawDist(){const g=cv($('#cDist'));const{x,W,H}=g;const th=+$('#dI').value*Math.PI/180,mh=+$('#dH').value;
+ const N=500,xs=[],ys=[];const yf=t=>t<30||t>58?0:t<45?mh*(t-30)/15:mh*(58-t)/13;for(let i=0;i<=N;i++){const t=i/N*100;xs.push(t);ys.push(yf(t)+1.5*Math.sin(t*0.4)*0.3);}
+ const sn=Math.sin(th),cs=Math.cos(th);const u=xs.map((t,i)=>t*cs+ys[i]*sn),s=xs.map((t,i)=>t*sn-ys[i]*cs);
+ const cls=[];let um=-1e9;for(let i=0;i<=N;i++){let c='n';if(u[i]<um-1e-6)c='s';else if(i>0&&s[i]<s[i-1])c='l';else if(i>0&&ys[i]>ys[i-1]+1e-6)c='f';um=Math.max(um,u[i]);cls.push(c);}
+ const col={n:'#8fa3c8',f:'#3cc8ff',l:'#ff4d8d',s:'#555'};
+ const top=H*0.68,sx=t=>16+t/100*(W-32),sy=y=>top-10-y/50*(top-40);
+ x.strokeStyle='rgba(255,77,141,.18)';x.lineWidth=1;for(let k=-8;k<16;k++){const x0=k*12;x.beginPath();x.moveTo(sx(x0-60*sn/cs*0),sy(60));const L=200;x.lineTo(sx(x0+L*sn),sy(60-L*cs));x.stroke();}
+ x.fillStyle='rgba(143,163,200,.12)';x.beginPath();x.moveTo(sx(0),sy(-5));xs.forEach((t,i)=>x.lineTo(sx(t),sy(ys[i])));x.lineTo(sx(100),sy(-5));x.fill();
+ x.lineWidth=3;for(let i=1;i<=N;i++){x.strokeStyle=col[cls[i]];x.beginPath();x.moveTo(sx(xs[i-1]),sy(ys[i-1]));x.lineTo(sx(xs[i]),sy(ys[i]));x.stroke();}
+ x.fillStyle='#c9d3ee';x.font='13px "Red Hat Text",sans-serif';x.textAlign='left';x.fillText('Radar rays arrive from the upper left at θᵢ = '+$('#dI').value+'°',14,20);
+ const s0=Math.min(...s),s1=Math.max(...s),by=H*0.8,bh=H*0.12,bx=t=>16+(t-s0)/(s1-s0)*(W-32);
+ x.fillStyle='#000';x.fillRect(16,by,W-32,bh);x.globalCompositeOperation='lighter';
+ for(let i=1;i<=N;i++){if(cls[i]==='s')continue;const a=bx(s[i-1]),b=bx(s[i]);x.fillStyle=col[cls[i]]+'';x.globalAlpha=.55;x.fillRect(Math.min(a,b),by,Math.max(1,Math.abs(b-a)),bh);}
+ x.globalAlpha=1;x.globalCompositeOperation='source-over';x.fillStyle='#8f9bc0';x.font='12px "Red Hat Text",sans-serif';x.fillText('Image line sorted by slant range →  (black = no echo)',16,by-6);}
+bind('dI',v=>v+'°',drawDist);bind('dH',v=>v,drawDist);new ResizeObserver(drawDist).observe($('#cDist'));
+
+/* ====================================================================
+   3. RANGE & CHIRP
+   ==================================================================== */
+function rngState(){const tau=+$('#rTau').value*1e-6,dR=+$('#rDR').value,cell=C0*tau/2;return{tau,dR,cell};}
+function verdict(){const{dR,cell}=rngState();$('#rVerdict').innerHTML=`Resolution \\(c\\tau/2\\) = <b>${cell.toFixed(0)} m</b> → ${dR>=cell?'<span class="ok">targets resolved</span>':'<span class="bad">echoes overlap: one blurred return</span>'}`;try{renderMathInElement($('#rVerdict'))}catch(e){}}
+bind('rTau',v=>v.toFixed(2)+' µs',verdict);bind('rDR',v=>v+' m',verdict);
+function drawRng(T){const g=cv($('#cRng'));const{x,W,H}=g;const{tau,dR}=rngState();const L=C0*tau;const span=Math.max(L*1.6,dR*2.6,300);
+ const xmin=-span*0.62,xmax=dR+span*0.38,X=v=>14+(v-xmin)/(xmax-xmin)*(W-28);
+ const tA=-xmin/C0,tB=(dR-xmin)/C0,tEnd=tB+tau+(dR-xmin)/C0;const t=(T%4)/4*tEnd*1.05;
+ const yS=H*0.36,yR=H*0.82;
+ x.strokeStyle='#2c3d70';x.beginPath();x.moveTo(14,yS+22);x.lineTo(W-14,yS+22);x.stroke();
+ [[0,'A','#3cc8ff'],[dR,'B','#b18cff']].forEach(([p,n,c])=>{x.fillStyle=c;x.beginPath();x.moveTo(X(p),yS+22);x.lineTo(X(p)-7,yS+36);x.lineTo(X(p)+7,yS+36);x.fill();x.font='13px "Red Hat Text",sans-serif';x.textAlign='center';x.fillText(n,X(p),yS+52);});
+ x.fillStyle='#8f9bc0';x.textAlign='left';x.font='12px "Red Hat Text",sans-serif';x.fillText('← to radar',16,yS+52);
+ const band=(a,b,col,y,h)=>{const lo=Math.max(xmin,Math.min(a,b)),hi=Math.min(xmax,Math.max(a,b));if(hi<=lo)return;x.fillStyle=col;x.fillRect(X(lo),y,X(hi)-X(lo),h);};
+ const lead=xmin+C0*t;band(lead-L,Math.min(lead,dR+5),'rgba(255,45,120,.75)',yS-26,18);
+ const echo=(p,tp,col,dy)=>{if(t<tp)return;const e1=p-C0*(t-tp),e2=p-C0*Math.max(0,t-tp-tau);band(e1,Math.min(e2,p),col,yS-4+dy,14);};
+ echo(0,tA,'rgba(60,200,255,.7)',0);echo(dR,tB,'rgba(177,140,255,.7)',0);
+ x.fillStyle='#c9d3ee';x.font='12px "Red Hat Text",sans-serif';x.textAlign='right';x.fillText('pulse length in space = cτ = '+L.toFixed(0)+' m',W-14,yS-34);
+ const ts=2*dR/C0,tw=Math.max(ts+tau,tau)*1.3,Tx=v=>60+(v+tau*0.15)/tw*(W-80);
+ x.strokeStyle='#2c3d70';x.beginPath();x.moveTo(56,yR);x.lineTo(W-14,yR);x.stroke();x.fillStyle='#8f9bc0';x.textAlign='left';x.fillText('Received at radar →  time',60,yR+16);
+ x.fillStyle='rgba(60,200,255,.6)';x.fillRect(Tx(0),yR-26,Tx(tau)-Tx(0),26);x.fillStyle='rgba(177,140,255,.6)';x.fillRect(Tx(ts),yR-26,Tx(ts+tau)-Tx(ts),26);
+ if(ts<tau){x.fillStyle='rgba(255,77,141,.9)';x.fillRect(Tx(ts),yR-32,Tx(tau)-Tx(ts),5);x.textAlign='center';x.fillText('overlap',(Tx(ts)+Tx(tau))/2,yR-38);}}
+function drawChirp(){const g=cv($('#cChirp'));const{x,W,H}=g;const tau=+$('#cTau').value*1e-6,B=+$('#cB').value*1e6,K=B/tau;
+ const h1={x:0,W,H:H*0.48};const top={x,W,H:H*0.5};
+ x.save();const A=axes(top,{x0:-tau/2*1e6,x1:tau/2*1e6,y0:-1.2,y1:1.2,xl:'t (µs)'});const pts=[];for(let i=0;i<=2400;i++){const t=-tau/2+tau*i/2400;pts.push([t*1e6,Math.cos(Math.PI*K*t*t)]);}line(x,pts,A.X,A.Y,'#ff4d8d',1);
+ x.fillStyle='#c9d3ee';x.textAlign='left';x.fillText('Re{s(t)}: frequency sweeps from −B/2 to +B/2',A.m.l+6,A.m.t+14);x.restore();
+ x.save();x.translate(0,H*0.5);const bot={x,W,H:H*0.5};const zw=4/B;const A2=axes(bot,{x0:-zw*1e9,x1:zw*1e9,y0:0,y1:1.1,xl:'t (ns)'});const q=[];
+ for(let i=0;i<=800;i++){const t=-zw+2*zw*i/800,at=Math.abs(t);let y=0;if(at<tau){const a=Math.PI*K*t*(tau-at);y=Math.abs((tau-at)/tau*(a===0?1:Math.sin(a)/a));}q.push([t*1e9,y]);}
+ line(x,q,A2.X,A2.Y,'#3cc8ff',2);const hw=0.886/B/2*1e9;x.strokeStyle='#ffffff';x.setLineDash([4,4]);x.beginPath();x.moveTo(A2.X(-hw),A2.Y(0.707));x.lineTo(A2.X(hw),A2.Y(0.707));x.stroke();x.setLineDash([]);
+ x.fillStyle='#c9d3ee';x.textAlign='left';x.fillText('|y(t)| after matched filter; dashed = −3 dB width 0.886/B',A2.m.l+6,A2.m.t+14);x.restore();
+ $('#cRead').innerHTML=[['Time–bandwidth product τB',(tau*B).toFixed(0)],['Uncompressed pulse length cτ/2',(C0*tau/2).toFixed(0)+' m'],['Compressed resolution c/2B',(C0/2/B).toFixed(1)+' m'],['Peak power gain (compression ratio)',(10*Math.log10(tau*B)).toFixed(1)+' dB']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');}
+bind('cTau',v=>v+' µs',drawChirp);bind('cB',v=>v+' MHz',drawChirp);new ResizeObserver(drawChirp).observe($('#cChirp'));
+
+/* ====================================================================
+   4. SYNTHETIC APERTURE
+   ==================================================================== */
+const ap=makeView($('#v-ap'));views.aperture=ap;
+const AP={};
+{const A=ap.scene;lights(A);stars(A,700,2000);ap.cam.position.set(-38,70,-108);ap.ctl.target.set(0,4,-4);
+ const gt=canvasTex(256,256,(x,w,h)=>{x.fillStyle='#1d3326';x.fillRect(0,0,w,h);for(let i=0;i<500;i++){x.fillStyle=`hsla(${90+Math.random()*40},25%,${14+Math.random()*12}%,.6)`;x.fillRect(Math.random()*w,Math.random()*h,6+Math.random()*20,6+Math.random()*20);}});gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(4,4);
+ const gr=new THREE.Mesh(new THREE.PlaneGeometry(500,400),new THREE.MeshStandardMaterial({map:gt,roughness:1}));gr.rotation.x=-Math.PI/2;A.add(gr);
+ const HS=30,ZS=-24;AP.HS=HS;AP.ZS=ZS;AP.R0=Math.hypot(HS,ZS);
+ const path=seg(A,0xffffff,true);path.set([V3(-120,HS,ZS),V3(120,HS,ZS)]);
+ const s=new THREE.Group();{const b=new THREE.Mesh(new THREE.BoxGeometry(2.4,2,2),new THREE.MeshStandardMaterial({color:0xc9a04a,metalness:.7,roughness:.35}));const a=new THREE.Mesh(new THREE.BoxGeometry(7,1.3,0.2),new THREE.MeshStandardMaterial({color:0x56637d,emissive:0x1a0a20}));a.position.set(0,-0.8,1.4);a.rotation.x=-0.68;const p=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.06,6),new THREE.MeshStandardMaterial({color:0x1a2c6a}));p.position.set(0,0.5,-4.3);s.add(b,a,p);}A.add(s);AP.sat=s;
+ const tg=(c)=>{const g=new THREE.Group();const m=new THREE.Mesh(new THREE.ConeGeometry(0.9,2.2,4),new THREE.MeshStandardMaterial({color:0xdddddd,metalness:.8,roughness:.2}));m.position.y=1.1;const gl=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:c,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));gl.scale.setScalar(7);gl.position.y=1.2;g.add(m,gl);A.add(g);return{g,gl};};
+ AP.t1=tg(MAG);AP.t2=tg(VIO);AP.t2.g.position.x=4.5;
+ const fp=new THREE.Mesh(new THREE.CircleGeometry(1,64),new THREE.MeshBasicMaterial({color:MAG,transparent:true,opacity:.35,depthWrite:false}));fp.rotation.x=-Math.PI/2;fp.position.y=0.15;A.add(fp);AP.fp=fp;
+ const cg=new THREE.ConeGeometry(1,1,48,1,true);cg.translate(0,-0.5,0);const cone=new THREE.Mesh(cg,new THREE.MeshBasicMaterial({color:MAG,transparent:true,opacity:.1,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));A.add(cone);AP.cone=cone;
+ AP.ray1=seg(A,0xff2d78);AP.ray2=seg(A,0xb18cff);AP.br=seg(A,0xffffff);
+ const NP=800,pp=new Float32Array(NP*3),pc=new Float32Array(NP*3);const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));pg.setAttribute('color',new THREE.BufferAttribute(pc,3));pg.setDrawRange(0,0);
+ A.add(new THREE.Points(pg,new THREE.PointsMaterial({size:7,sizeAttenuation:false,vertexColors:true,map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})));AP.pg=pg;AP.n=0;AP.NP=NP;
+ const l1=label(ap,'Target',()=>V3(0,3,0)),l2=label(ap,'Synthetic aperture L<sub>sa</sub>',()=>V3(0,HS+3.5,ZS)),l3=label(ap,'Real antenna L<sub>a</sub>',()=>AP.sat.position.clone().add(V3(0,2.5,0))),l4=label(ap,'Beam footprint',()=>AP.fp.position.clone().add(V3(0,0,AP.fpr||9))),l5=label(ap,'Flight path',()=>V3(-80,HS,ZS));
+ [l1,l2,l3,l4,l5].forEach(L=>L.el.classList.add('dim'));
+ AP.xs=-32;
+}
+function apParams(){const La=+$('#aL').value,lam=+$('#aBand').value,R0=+$('#aR').value*1e3;const th=lam/La,vis=Math.min(1.1,th*65),Wa=AP.R0*vis;const dRe=(Wa/2)**2/(2*AP.R0);return{La,lam,R0,th,Wa,X0:Wa/2+22,lv:Math.max(0.04,dRe/4)};}
+function apRead(){const p=apParams();$('#aRead').innerHTML=[['Real beamwidth θₐ = λ/Lₐ',(p.th*180/Math.PI).toFixed(3)+'°'],['Real-aperture resolution λR₀/Lₐ',(p.lam*p.R0/p.La/1e3).toFixed(2)+' km'],['Synthetic aperture L_sa',(p.lam*p.R0/p.La/1e3).toFixed(2)+' km'],['SAR azimuth resolution Lₐ/2',(p.La/2).toFixed(2)+' m'],['Improvement factor',Math.round(p.lam*p.R0/p.La/(p.La/2)).toLocaleString()+'×']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');AP.n=0;}
+bind('aL',v=>v.toFixed(1)+' m',apRead);bind('aR',v=>v+' km',apRead);bind('aS',v=>v.toFixed(1)+'×');$('#aBand').addEventListener('change',apRead);
+const env=(d,Wa)=>Math.abs(d)<Wa/2?Math.cos(Math.PI*d/Wa)**2:0;
+ap.tick=(dt)=>{const p=apParams();AP.xs+=dt*9*(+$('#aS').value);if(AP.xs>p.X0){AP.xs=-p.X0;AP.n=0;}const xs=AP.xs,HS=AP.HS,ZS=AP.ZS,R0=AP.R0;const two=$('#a2').checked;AP.t2.g.visible=two;
+ AP.sat.position.set(xs,HS,ZS);AP.fp.position.set(xs,0.15,0);AP.fp.scale.set(p.Wa/2,9,1);AP.fpr=9;
+ AP.cone.position.set(xs,HS,ZS);AP.cone.rotation.x=-Math.atan2(-ZS,HS);AP.cone.scale.set(p.Wa/2,R0,9*HS/R0);
+ AP.br.set([V3(-p.Wa/2,HS+1.8,ZS),V3(-p.Wa/2,HS+0.6,ZS),V3(-p.Wa/2,HS+1.2,ZS),V3(p.Wa/2,HS+1.2,ZS),V3(p.Wa/2,HS+0.6,ZS),V3(p.Wa/2,HS+1.8,ZS)]);
+ const in1=Math.abs(xs)<p.Wa/2,in2=two&&Math.abs(xs-4.5)<p.Wa/2;AP.t1.gl.material.opacity=in1?1:.15;AP.t2.gl.material.opacity=in2?1:.15;
+ AP.ray1.l.visible=in1;if(in1)AP.ray1.set([V3(xs,HS,ZS),V3(0,1.2,0)]);AP.ray2.l.visible=in2;if(in2)AP.ray2.set([V3(xs,HS,ZS),V3(4.5,1.2,0)]);
+ if(in1&&AP.n<AP.NP){const last=AP.n?AP.pg.attributes.position.array[(AP.n-1)*3]:-1e9;if(xs-last>0.35){const R=Math.hypot(xs,HS,ZS),ph=-4*Math.PI*(R-R0)/p.lv,c=Math.cos(ph),k=(c+1)/2;AP.pg.attributes.position.array.set([xs,HS,ZS],AP.n*3);AP.pg.attributes.color.array.set([0.24+0.76*k,0.78-0.6*k,1-0.53*k],AP.n*3);AP.n++;AP.pg.setDrawRange(0,AP.n);AP.pg.attributes.position.needsUpdate=true;AP.pg.attributes.color.needsUpdate=true;}}
+ $('#apcap').textContent=in1?'Target inside the beam: each pulse records a new phase sample':xs<0?'Satellite approaching: target not yet in the beam':'Target has left the beam: aperture complete';
+ const g=cv($('#cAz'));const{x,W,H}=g;const m=40,X=v=>m+(v+p.X0)/(2*p.X0)*(W-m-10),Y=v=>H/2-v*(H/2-18);
+ x.strokeStyle='#23325e';x.beginPath();x.moveTo(m,H/2);x.lineTo(W-10,H/2);x.stroke();x.fillStyle='rgba(255,45,120,.08)';x.fillRect(X(-p.Wa/2),8,X(p.Wa/2)-X(-p.Wa/2),H-16);
+ const curve=(xt,col)=>{x.strokeStyle=col;x.lineWidth=1.5;x.beginPath();let st=false;for(let i=0;i<=900;i++){const xx=-p.X0+2*p.X0*i/900;if(xx>xs)break;const R=Math.hypot(xx-xt,HS,ZS),y=env(xx-xt,p.Wa)*Math.cos(-4*Math.PI*(R-R0)/p.lv);st?x.lineTo(X(xx),Y(y)):(x.moveTo(X(xx),Y(y)),st=true);}x.stroke();};
+ curve(0,'#ff4d8d');if(two)curve(4.5,'#b18cff');
+ x.fillStyle='#8f9bc0';x.font='12px "Red Hat Text",sans-serif';x.textAlign='left';x.fillText('Echo phase history Re{e^{jφ}}',m,16);x.textAlign='right';x.fillText('satellite along-track position →',W-12,H-6);x.textAlign='center';x.fillText('L_sa',(X(-p.Wa/2)+X(p.Wa/2))/2,H-6);
+};
+
+/* ====================================================================
+   5. DOPPLER
+   ==================================================================== */
+function drawDop(){const v=+$('#dV').value,R0=+$('#dR').value*1e3,La=+$('#dL').value,lam=+$('#dBand').value,z=+$('#dZ').value/100;
+ const Lsa=lam*R0/La,Tsa=Lsa/v,Ka=2*v*v/(lam*R0),BD=2*v/La,dRm=Lsa*Lsa/(8*R0),E=0.75*Tsa;
+ const R=e=>Math.sqrt(R0*R0+v*v*e*e);const W=e=>{const a=La*v*e/(lam*R0);return a===0?1:(Math.sin(Math.PI*a)/(Math.PI*a))**2;};
+ const shade=(A,g,a,b)=>{g.x.fillStyle='rgba(255,45,120,.08)';g.x.fillRect(A.X(a),A.m.t,A.X(b)-A.X(a),A.ph);};
+ {const g=cv($('#cD1'));const A=axes(g,{x0:-E,x1:E,y0:0,y1:R(E)-R0,xl:'η (s)'});shade(A,g,-Tsa/2,Tsa/2);const p=[];for(let i=0;i<=400;i++){const e=-E+2*E*i/400;p.push([e,R(e)-R0]);}line(g.x,p,A.X,A.Y,'#ff4d8d',2);g.x.fillStyle='#c9d3ee';g.x.textAlign='left';g.x.fillText('ΔR_max = '+dRm.toFixed(2)+' m  (metres!)',A.m.l+8,A.m.t+16);}
+ {const g=cv($('#cD2'));const e1=Tsa/2*z;const A=axes(g,{x0:-e1,x1:e1,y0:-1.15,y1:1.15,xl:'η (s)'});const p=[];const n=Math.min(6000,Math.max(800,g.W*6));for(let i=0;i<=n;i++){const e=-e1+2*e1*i/n;p.push([e,W(e)*Math.cos(-4*Math.PI*(R(e)-R0)/lam)]);}line(g.x,p,A.X,A.Y,'#3cc8ff',1);g.x.fillStyle='#c9d3ee';g.x.textAlign='left';g.x.fillText(`showing ${Math.round(z*100)}% of the aperture · phase cycles over full aperture ≈ ${(2*dRm/lam).toFixed(0)}`,A.m.l+8,A.m.t+16);}
+ {const g=cv($('#cD3'));const fd=e=>-2*v*v*e/(lam*R(e));const A=axes(g,{x0:-E,x1:E,y0:fd(E)*1.1,y1:fd(-E)*1.1,xl:'η (s)'});shade(A,g,-Tsa/2,Tsa/2);const p=[];for(let i=0;i<=200;i++){const e=-E+2*E*i/200;p.push([e,fd(e)]);}line(g.x,p,A.X,A.Y,'#b18cff',2);
+  g.x.strokeStyle='#fff';g.x.setLineDash([4,4]);[BD/2,-BD/2].forEach(f=>{g.x.beginPath();g.x.moveTo(A.m.l,A.Y(f));g.x.lineTo(A.m.l+A.pw,A.Y(f));g.x.stroke();});g.x.setLineDash([]);g.x.fillStyle='#c9d3ee';g.x.textAlign='left';g.x.fillText('slope = −K_a ; dashed: ±B_D/2 (Hz)',A.m.l+8,A.m.t+16);}
+ $('#dRead').innerHTML=[['Synthetic aperture L_sa',(Lsa/1e3).toFixed(2)+' km'],['Integration time T_sa',Tsa.toFixed(3)+' s'],['Azimuth FM rate K_a',Ka.toFixed(0)+' Hz/s'],['Doppler bandwidth B_D',BD.toFixed(0)+' Hz'],['Minimum PRF',BD.toFixed(0)+' Hz'],['Azimuth resolution v/B_D',(v/BD).toFixed(2)+' m'],['Range migration ΔR_max',dRm.toFixed(2)+' m']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');}
+bind('dV',v=>v+' m/s',drawDop);bind('dR',v=>v+' km',drawDop);bind('dL',v=>v.toFixed(1)+' m',drawDop);bind('dZ',v=>v+'%',drawDop);$('#dBand').addEventListener('change',drawDop);
+['#cD1','#cD2','#cD3'].forEach(s=>new ResizeObserver(drawDop).observe($(s)));
+
+/* ====================================================================
+   6. IMAGE FORMATION (range-Doppler algorithm)
+   ==================================================================== */
+const N=256,Lc=64,kr=0.8/Lc,La=96,ka=0.8/La;
+function fft(re,im,inv){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+ for(let len=2;len<=n;len<<=1){const a=(inv?2:-2)*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a),h=len>>1;for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const j=i+k+h,vr=re[j]*cr-im[j]*ci,vi=re[j]*ci+im[j]*cr;re[j]=re[i+k]-vr;im[j]=im[i+k]-vi;re[i+k]+=vr;im[i+k]+=vi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}
+ if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}}
+let targets=[];const PRE={one:[[128,128]],three:[[80,70],[150,128],[200,190]],pair:[[128,124],[128,131]],grid:[[70,70],[128,70],[186,70],[70,128],[128,128],[186,128],[70,186],[128,186],[186,186]]};
+const LUT=(()=>{const st=[[0,[5,11,29]],[.25,[43,26,107]],[.5,[160,21,122]],[.75,[255,106,92]],[1,[255,243,196]]],o=[];for(let i=0;i<256;i++){const t=i/255;let k=0;while(k<st.length-2&&t>st[k+1][0])k++;const[a,ca]=st[k],[b,cb]=st[k+1],u=(t-a)/(b-a);o.push(ca.map((c,j)=>Math.round(c+(cb[j]-c)*u)));}return o;})();
+let RES=null;
+function simulate(){const mig=+$('#iM').value,c2=mig/((La/2)**2),rcmc=$('#iRcmc').checked,win=$('#iWin').checked;
+ const rr=new Float64Array(N*N),ri=new Float64Array(N*N);
+ for(const[r0,a0] of targets){for(let m=Math.max(0,Math.ceil(a0-La/2));m<=Math.min(N-1,Math.floor(a0+La/2));m++){const d=m-a0,R=r0+c2*d*d,w=Math.cos(Math.PI*d/La)**2,pa=-Math.PI*ka*d*d;
+  for(let n=Math.ceil(R);n<Math.min(N,R+Lc);n++){const u=n-R-Lc/2,ph=Math.PI*kr*u*u+pa;rr[m*N+n]+=w*Math.cos(ph);ri[m*N+n]+=w*Math.sin(ph);}}}
+ for(let i=0;i<N*N;i++){rr[i]+=(Math.random()-.5)*0.05;ri[i]+=(Math.random()-.5)*0.05;}
+ const Hr=new Float64Array(N),Hi=new Float64Array(N);for(let n=0;n<Lc;n++){const u=n-Lc/2,w=win?0.54-0.46*Math.cos(2*Math.PI*n/(Lc-1)):1;Hr[n]=w*Math.cos(Math.PI*kr*u*u);Hi[n]=w*Math.sin(Math.PI*kr*u*u);}fft(Hr,Hi);
+ const cr=new Float64Array(N*N),ci=new Float64Array(N*N),a=new Float64Array(N),b=new Float64Array(N);
+ for(let m=0;m<N;m++){for(let n=0;n<N;n++){a[n]=rr[m*N+n];b[n]=ri[m*N+n];}fft(a,b);for(let n=0;n<N;n++){const x=a[n],y=b[n];a[n]=x*Hr[n]+y*Hi[n];b[n]=y*Hr[n]-x*Hi[n];}fft(a,b,true);for(let n=0;n<N;n++){cr[m*N+n]=a[n];ci[m*N+n]=b[n];}}
+ const dr=new Float64Array(N*N),di=new Float64Array(N*N);
+ for(let n=0;n<N;n++){for(let m=0;m<N;m++){a[m]=cr[m*N+n];b[m]=ci[m*N+n];}fft(a,b);for(let k=0;k<N;k++){dr[k*N+n]=a[k];di[k*N+n]=b[k];}}
+ if(rcmc&&c2>0){const tr=new Float64Array(N),ti=new Float64Array(N);for(let k=0;k<N;k++){const f=(k<N/2?k:k-N)/N,t=-f/ka,sh=c2*t*t;for(let n=0;n<N;n++){const s=n+sh,i0=Math.floor(s),fr=s-i0;if(i0>=0&&i0+1<N){tr[n]=dr[k*N+i0]*(1-fr)+dr[k*N+i0+1]*fr;ti[n]=di[k*N+i0]*(1-fr)+di[k*N+i0+1]*fr;}else{tr[n]=0;ti[n]=0;}}for(let n=0;n<N;n++){dr[k*N+n]=tr[n];di[k*N+n]=ti[n];}}}
+ const Gr=new Float64Array(N),Gi=new Float64Array(N);for(let d=-La/2;d<=La/2;d++){const i=(d+N)%N,w=win?0.54+0.46*Math.cos(2*Math.PI*d/La):1;Gr[i]=w*Math.cos(-Math.PI*ka*d*d);Gi[i]=w*Math.sin(-Math.PI*ka*d*d);}fft(Gr,Gi);
+ const fr_=new Float64Array(N*N),fi_=new Float64Array(N*N);
+ for(let n=0;n<N;n++){for(let k=0;k<N;k++){const x=dr[k*N+n],y=di[k*N+n];a[k]=x*Gr[k]+y*Gi[k];b[k]=y*Gr[k]-x*Gi[k];}fft(a,b,true);for(let m=0;m<N;m++){fr_[m*N+n]=a[m];fi_[m*N+n]=b[m];}}
+ const mag=(re,im)=>{const o=new Float32Array(N*N);for(let i=0;i<N*N;i++)o[i]=Math.hypot(re[i],im[i]);return o;};
+ RES={raw:rr,rc:mag(cr,ci),rd:mag(dr,di),foc:mag(fr_,fi_)};drawMaps();surf();
+ $('#rdcap').textContent=rcmc?'After RCMC: traces straightened':'No RCMC: traces still curved';}
+function heat(id,arr,db,signed){const c=$(id),x=c.getContext('2d'),im=x.createImageData(N,N);let mx=1e-12;for(let i=0;i<N*N;i++)mx=Math.max(mx,Math.abs(arr[i]));
+ for(let i=0;i<N*N;i++){let t;if(signed){const v=arr[i]/mx;const g=Math.round(128+127*v);im.data[i*4]=g;im.data[i*4+1]=g;im.data[i*4+2]=Math.min(255,g+20);im.data[i*4+3]=255;continue;}t=20*Math.log10(arr[i]/mx+1e-12);t=Math.max(0,(t+db)/db);const col=LUT[Math.round(t*255)];im.data[i*4]=col[0];im.data[i*4+1]=col[1];im.data[i*4+2]=col[2];im.data[i*4+3]=255;}x.putImageData(im,0,0);}
+function drawScene(){const c=$('#mScene'),x=c.getContext('2d');x.fillStyle='#071028';x.fillRect(0,0,N,N);x.strokeStyle='#15244a';for(let i=0;i<=N;i+=32){x.beginPath();x.moveTo(i,0);x.lineTo(i,N);x.moveTo(0,i);x.lineTo(N,i);x.stroke();}
+ for(const[r,a]of targets){x.fillStyle='#ff4d8d';x.beginPath();x.arc(r,a,3.5,0,7);x.fill();}if(!targets.length){x.fillStyle='#8f9bc0';x.font='14px sans-serif';x.textAlign='center';x.fillText('Click to add a target',N/2,N/2);}}
+function drawMaps(){drawScene();heat('#mRaw',RES.raw,0,true);heat('#mRc',RES.rc,30);heat('#mRd',RES.rd,30);heat('#mFoc',RES.foc,40);}
+$('#mScene').addEventListener('click',e=>{const b=e.target.getBoundingClientRect(),r=Math.round((e.clientX-b.left)/b.width*N),a=Math.round((e.clientY-b.top)/b.height*N);const i=targets.findIndex(([x,y])=>Math.hypot(x-r,y-a)<7);if(i>=0)targets.splice(i,1);else if(r<N-Lc+8)targets.push([r,a]);simulate();});
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{targets=b.dataset.p==='clear'?[]:PRE[b.dataset.p].map(p=>p.slice());simulate();});
+bind('iM',v=>v.toFixed(1),()=>{if(RES)simulate();});$('#iRcmc').addEventListener('change',simulate);$('#iWin').addEventListener('change',simulate);$('#i3d').addEventListener('change',surf);
+const iv=makeView($('#v-img'));views.imaging=iv;let sg;
+{lights(iv.scene);iv.cam.position.set(9,9,11);iv.ctl.target.set(0,0.6,0);
+ const S2=128;sg=new THREE.PlaneGeometry(12,12,S2-1,S2-1);sg.rotateX(-Math.PI/2);sg.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(S2*S2*3),3));
+ iv.scene.add(new THREE.Mesh(sg,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,metalness:.1,side:THREE.DoubleSide})));
+ const base=new THREE.GridHelper(12,16,0x2c3d70,0x1b2a52);base.position.y=-0.01;iv.scene.add(base);
+ const L1=label(iv,'range →',()=>V3(6.6,0,0)),L2=label(iv,'azimuth →',()=>V3(0,0,6.6));L1.el.classList.add('dim');L2.el.classList.add('dim');}
+function surf(){if(!RES)return;const k=$('#i3d').value,arr=RES[k],S2=128,db=k==='foc'?40:30;let mx=1e-12;for(const v of arr)mx=Math.max(mx,v);
+ const P=sg.attributes.position.array,Cc=sg.attributes.color.array;
+ for(let j=0;j<S2;j++)for(let i=0;i<S2;i++){let v=0;for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)v=Math.max(v,arr[(j*2+dy)*N+i*2+dx]);let t=20*Math.log10(v/mx+1e-12);t=Math.max(0,(t+db)/db);const idx=j*S2+i;P[idx*3+1]=t*t*4;const c=LUT[Math.round(t*255)];Cc[idx*3]=c[0]/255;Cc[idx*3+1]=c[1]/255;Cc[idx*3+2]=c[2]/255;}
+ sg.attributes.position.needsUpdate=true;sg.attributes.color.needsUpdate=true;sg.computeVertexNormals();
+ $('#imgcap').textContent=({foc:'Focused image',rc:'Range-compressed data',rd:'Range–Doppler domain'})[k]+' as a 3D surface (height = dB)';}
+
+/* ====================================================================
+   tabs + loop
+   ==================================================================== */
+let active='satellite';const tabs=[...document.querySelectorAll('.tabs a')];
+function show(){const h=location.hash.slice(1);const id=document.getElementById(h)&&document.getElementById(h).tagName==='SECTION'?h:'satellite';
+ for(const s of document.querySelectorAll('main>section'))s.hidden=s.id!==id;for(const a of tabs)a.classList.toggle('on',a.getAttribute('href')==='#'+id);active=id;
+ if(id==='range'){verdict();drawChirp();}if(id==='doppler')drawDop();if(id==='geometry')drawDist();if(id==='imaging'&&!RES){targets=PRE.three.map(p=>p.slice());simulate();}if(id==='aperture')apRead();}
+addEventListener('hashchange',()=>{show();scrollTo(0,0);});show();
+let last=performance.now();
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(0.05,(t-last)/1000);last=t;const v=views[active];
+ if(v&&v.el.clientWidth){v.ctl.update();v.tick&&v.tick(dt,t/1000);v.r.render(v.scene,v.cam);placeLabels(v);}
+ if(active==='range')drawRng(t/1000);}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
